@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { nomeMes, partes, somarDias } from '../lib/datas';
 import { useGrana } from '../lib/estado';
 import { moeda } from '../lib/formato';
@@ -32,15 +32,34 @@ export const nomeTipo = (t: Tipo) => rotulo(t).nome;
 export function ProvedorFolhas({ children }: { children: ReactNode }) {
   const { hoje } = useGrana();
   const [aberta, setAberta] = useState<Aberta>(null);
-  const [menu, setMenu] = useState<{ x: number; y: number; data?: Dia; tagIds?: string[] } | null>(null);
+  const [menu, setMenu] = useState<{ ancora: DOMRect | null; data?: Dia; tagIds?: string[] } | null>(null);
   const [gaveta, setGaveta] = useState<{ dia: Dia; filtro: Tipo | null } | null>(null);
+  const refMenu = useRef<HTMLDivElement>(null);
+
+  // Posiciona o menu já medido, antes de pintar: ao lado do botão quando cabe (menu lateral);
+  // senão embaixo dele, alinhado pela direita (o + da gaveta fica colado na borda). Nunca sai da janela.
+  useLayoutEffect(() => {
+    const el = refMenu.current;
+    if (!menu || !el) return;
+    const M = 8;
+    const { width: w, height: h } = el.getBoundingClientRect();
+    const r = menu.ancora;
+    let x = (window.innerWidth - w) / 2;
+    let y = window.innerHeight - h - M;
+    if (r && r.right + M + w <= window.innerWidth - M) {
+      x = r.right + M;
+      y = r.top;
+    } else if (r) {
+      x = r.right - w;
+      y = r.bottom + M;
+    }
+    el.style.left = `${Math.max(M, Math.min(x, window.innerWidth - w - M))}px`;
+    el.style.top = `${Math.max(M, Math.min(y, window.innerHeight - h - M))}px`;
+  }, [menu]);
 
   const api = useMemo<Folhas>(
     () => ({
-      abrirAdicionar: (ancora, data, tagIds) => {
-        const r = ancora?.getBoundingClientRect();
-        setMenu({ x: r ? r.right + 8 : 0, y: r ? Math.min(r.top, window.innerHeight - 420) : 0, data, tagIds });
-      },
+      abrirAdicionar: (ancora, data, tagIds) => setMenu({ ancora: ancora?.getBoundingClientRect() ?? null, data, tagIds }),
       lancar: (data, tipo, tagIds) => setAberta({ qual: 'novo', data: data ?? hoje, tipo, tagIds }),
       editarMov: (mov) => setAberta({ qual: 'editar', mov }),
       verDia: (dia, filtro = null) => setGaveta({ dia, filtro }),
@@ -54,7 +73,7 @@ export function ProvedorFolhas({ children }: { children: ReactNode }) {
       {menu && (
         <>
           <div className="fundo-transparente" onClick={() => setMenu(null)} />
-          <div className="menu-adicionar" role="menu" style={{ left: menu.x, top: menu.y }}>
+          <div className="menu-adicionar" role="menu" ref={refMenu}>
             <header>adicionar</header>
             {TIPOS.map((t) => (
               <button
