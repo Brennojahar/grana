@@ -1,4 +1,7 @@
+/** Os cinco tipos que têm coluna na grade. */
 export type Tipo = 'entrada' | 'saida' | 'diario' | 'economia' | 'cartao';
+/** Tipo de uma movimentação: os da grade mais a transferência entre contas (que não muda o total). */
+export type TipoMov = Tipo | 'transferencia';
 export type Frequencia = 'diaria' | 'semanal' | 'mensal' | 'anual';
 
 /** Data no formato AAAA-MM-DD, sempre no fuso local do usuário. */
@@ -7,10 +10,14 @@ export type Dia = string;
 export interface Lancamento {
   id: string;
   data: Dia;
-  tipo: Tipo;
+  tipo: TipoMov;
   valor: number;
   descricao: string;
   cartao_id: string | null;
+  /** Conta de onde sai (ou para onde entra). null = conta principal. */
+  conta_id: string | null;
+  /** Só na transferência: conta que recebe. */
+  conta_destino_id: string | null;
   /** Preenchido quando este lançamento substitui uma ocorrência de recorrência. */
   recorrencia_id: string | null;
   /** Data original da ocorrência substituída (pode diferir de `data` se ela foi movida). */
@@ -22,7 +29,7 @@ export interface Lancamento {
 
 export interface Recorrencia {
   id: string;
-  tipo: Tipo;
+  tipo: TipoMov;
   descricao: string;
   valor: number;
   frequencia: Frequencia;
@@ -32,6 +39,8 @@ export interface Recorrencia {
   /** Último dia em que ainda vale (usado ao encerrar "desta em diante"). */
   fim: Dia | null;
   cartao_id: string | null;
+  conta_id: string | null;
+  conta_destino_id: string | null;
   tag_ids: string[];
 }
 
@@ -63,6 +72,15 @@ export interface Cartao {
   nome: string;
   dia_fechamento: number;
   dia_vencimento: number;
+  /** Conta que paga a fatura: as compras no cartão saem dela. null = conta principal. */
+  conta_id: string | null;
+}
+
+/** Onde o dinheiro está: conta corrente, carteira digital, vale. A primeira da ordem é a principal. */
+export interface Conta {
+  id: string;
+  nome: string;
+  ordem: number;
 }
 
 export interface Perfil {
@@ -74,10 +92,12 @@ export interface Perfil {
 export interface Movimento {
   chave: string;
   data: Dia;
-  tipo: Tipo;
+  tipo: TipoMov;
   valor: number;
   descricao: string;
   cartao_id: string | null;
+  conta_id: string | null;
+  conta_destino_id: string | null;
   lancamento_id: string | null;
   recorrencia_id: string | null;
   ocorrencia: Dia | null;
@@ -97,6 +117,8 @@ export interface ResumoDia {
   /** true quando o valor de `diarios` é a previsão, não um gasto lançado. */
   diarioPrevisto: boolean;
   saldo: number;
+  /** Saldo de cada conta no fim do dia (id da conta → valor). Vazio quando não há contas cadastradas. */
+  porConta: Record<string, number>;
 }
 
 export interface Dados {
@@ -105,6 +127,7 @@ export interface Dados {
   recorrencias: Recorrencia[];
   previsao: ItemPrevisao[];
   cartoes: Cartao[];
+  contas: Conta[];
   checkins: Dia[];
   tags: Tag[];
 }

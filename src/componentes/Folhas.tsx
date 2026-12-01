@@ -2,19 +2,19 @@ import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef,
 import { nomeMes, partes, somarDias } from '../lib/datas';
 import { useGrana } from '../lib/estado';
 import { moeda } from '../lib/formato';
-import { movimentos, resumoDiario } from '../lib/motor';
-import { rotulo, TIPOS } from '../lib/rotulos';
-import type { Dia, Movimento, Tipo } from '../lib/tipos';
+import { contasOrdenadas, movimentos, nomeContaMov, resumoDiario } from '../lib/motor';
+import { rotulo, TIPOS, TRANSFERENCIA } from '../lib/rotulos';
+import type { Dia, Movimento, Tipo, TipoMov } from '../lib/tipos';
 import { FormLancamento } from './FormLancamento';
 import { ChipsTags } from './Tags';
 import { IconeChevronBaixo, IconeChevronDir, IconeChevronEsq, IconeFechar, IconeFiltro, IconeMais, IconeVoltar, PrevisaoIcone, TipoIcone } from './Icones';
 
-type Aberta = { qual: 'novo'; data: Dia; tipo?: Tipo; tagIds?: string[] } | { qual: 'editar'; mov: Movimento } | null;
+type Aberta = { qual: 'novo'; data: Dia; tipo?: TipoMov; tagIds?: string[] } | { qual: 'editar'; mov: Movimento } | null;
 
 interface Folhas {
   /** Abre o menu "adicionar" perto do elemento (no celular, sobe de baixo). */
   abrirAdicionar(ancora?: HTMLElement | null, data?: Dia, tagIds?: string[]): void;
-  lancar(data?: Dia, tipo?: Tipo, tagIds?: string[]): void;
+  lancar(data?: Dia, tipo?: TipoMov, tagIds?: string[]): void;
   editarMov(mov: Movimento): void;
   verDia(dia: Dia, filtro?: Tipo | null): void;
 }
@@ -27,10 +27,12 @@ export function useFolhas(): Folhas {
   return c;
 }
 
-export const nomeTipo = (t: Tipo) => rotulo(t).nome;
+export const nomeTipo = (t: TipoMov) => rotulo(t).nome;
 
 export function ProvedorFolhas({ children }: { children: ReactNode }) {
-  const { hoje } = useGrana();
+  const { hoje, dados } = useGrana();
+  // Transferir só faz sentido com pelo menos duas contas.
+  const tiposMenu = dados.contas.length >= 2 ? [...TIPOS, TRANSFERENCIA] : TIPOS;
   const [aberta, setAberta] = useState<Aberta>(null);
   const [menu, setMenu] = useState<{ ancora: DOMRect | null; data?: Dia; tagIds?: string[] } | null>(null);
   const [gaveta, setGaveta] = useState<{ dia: Dia; filtro: Tipo | null } | null>(null);
@@ -75,7 +77,7 @@ export function ProvedorFolhas({ children }: { children: ReactNode }) {
           <div className="fundo-transparente" onClick={() => setMenu(null)} />
           <div className="menu-adicionar" role="menu" ref={refMenu}>
             <header>adicionar</header>
-            {TIPOS.map((t) => (
+            {tiposMenu.map((t) => (
               <button
                 key={t.tipo}
                 role="menuitem"
@@ -127,6 +129,7 @@ function GavetaDia({ dia, filtro, onMudar, onFechar, onEditar, onAdicionar }: Pr
   const todos = movimentos(dados, dia, dia);
   const movs = filtro ? todos.filter((m) => m.tipo === filtro) : todos;
   const resumo = resumoDiario(dados, dia, dia, hoje)[0];
+  const contas = contasOrdenadas(dados);
   const feito = dados.checkins.includes(dia);
   const [, m0, dd] = partes(dia);
   const mostrarPrevisao = resumo?.diarioPrevisto && (!filtro || filtro === 'diario');
@@ -187,6 +190,7 @@ function GavetaDia({ dia, filtro, onMudar, onFechar, onEditar, onAdicionar }: Pr
                 <b>{mv.descricao || rotulo(mv.tipo).nome}</b>
                 <small>
                   {rotulo(mv.tipo).nome}
+                  {nomeContaMov(dados, mv) ? ` · ${nomeContaMov(dados, mv)}` : ''}
                   {mv.recorrencia_id ? ` · repete${mv.total ? ` · ${mv.posicao}/${mv.total}` : ''}` : ''}
                 </small>
                 <ChipsTags ids={mv.tag_ids} pequeno />
@@ -219,6 +223,19 @@ function GavetaDia({ dia, filtro, onMudar, onFechar, onEditar, onAdicionar }: Pr
             <div className={`saldo-gaveta${resumo.saldo < -0.004 ? ' neg' : ''}`}>
               <span>saldo do dia</span>
               <span>{moeda(resumo.saldo)}</span>
+            </div>
+          )}
+          {resumo && contas.length > 0 && (
+            <div className="saldo-contas" aria-label="Saldo em cada conta">
+              {contas.map((c) => {
+                const v = resumo.porConta[c.id] ?? 0;
+                return (
+                  <div key={c.id} className={v < -0.004 ? 'neg' : undefined}>
+                    <span>{c.nome}</span>
+                    <span>{moeda(v)}</span>
+                  </div>
+                );
+              })}
             </div>
           )}
           {dia <= hoje && (

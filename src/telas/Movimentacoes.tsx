@@ -6,7 +6,7 @@ import { IconeChevronBaixo, IconeChevronDir, IconeChevronEsq, IconeFiltro, TipoI
 import { diaDaSemana, fimDoMes, inicioDoMes, rotuloDia, somarMeses } from '../lib/datas';
 import { useGrana } from '../lib/estado';
 import { moeda } from '../lib/formato';
-import { movimentos } from '../lib/motor';
+import { movimentos, nomeContaMov } from '../lib/motor';
 import { rotulo, TIPOS } from '../lib/rotulos';
 import type { Movimento, Tipo } from '../lib/tipos';
 
@@ -78,6 +78,7 @@ export function Movimentacoes() {
                     <span className="forte">{mv.descricao || rotulo(mv.tipo).nome}</span>
                     <small>
                       {rotulo(mv.tipo).nome}
+                      {nomeContaMov(dados, mv) ? ` · ${nomeContaMov(dados, mv)}` : ''}
                       {mv.recorrencia_id ? ` · repete${mv.total ? ` · ${mv.posicao}/${mv.total}` : ''}` : ''}
                     </small>
                     <ChipsTags ids={mv.tag_ids} pequeno />

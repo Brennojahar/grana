@@ -1,6 +1,6 @@
 import type { Linhas, Tabela } from './armazem';
 import { diferencaDias, somarDias } from './datas';
-import type { Dados, Dia, Frequencia, Lancamento, Movimento, Recorrencia, Tipo } from './tipos';
+import type { Dados, Dia, Frequencia, Lancamento, Movimento, Recorrencia, TipoMov } from './tipos';
 
 export interface Mudanca {
   salvar: { [T in Tabela]?: Linhas[T][] };
@@ -11,10 +11,12 @@ export type Escopo = 'esta' | 'seguintes' | 'todas';
 
 export interface Campos {
   data: Dia;
-  tipo: Tipo;
+  tipo: TipoMov;
   valor: number;
   descricao: string;
   cartao_id: string | null;
+  conta_id: string | null;
+  conta_destino_id: string | null;
   tag_ids: string[];
 }
 
@@ -45,6 +47,8 @@ export function criar(campos: Campos, repetir: Repeticao | null): Mudanca {
     ocorrencias: vezes,
     fim: null,
     cartao_id: campos.cartao_id,
+    conta_id: campos.conta_id,
+    conta_destino_id: campos.conta_destino_id,
     tag_ids: campos.tag_ids,
   };
   return { salvar: { recorrencias: [r] }, apagar: {} };
@@ -83,6 +87,8 @@ export function editar(dados: Dados, mov: Movimento, campos: Campos, escopo: Esc
       valor: campos.valor,
       descricao: campos.descricao,
       cartao_id: campos.cartao_id,
+      conta_id: campos.conta_id,
+      conta_destino_id: campos.conta_destino_id,
       tag_ids: campos.tag_ids,
       inicio: somarDias(rec.inicio, deslocamento),
     };
@@ -98,6 +104,8 @@ export function editar(dados: Dados, mov: Movimento, campos: Campos, escopo: Esc
     valor: campos.valor,
     descricao: campos.descricao,
     cartao_id: campos.cartao_id,
+    conta_id: campos.conta_id,
+    conta_destino_id: campos.conta_destino_id,
     tag_ids: campos.tag_ids,
     inicio: campos.data,
     ocorrencias: rec.ocorrencias ? Math.max(1, rec.ocorrencias - jaPassaram) : null,
@@ -123,6 +131,8 @@ export function apagar(dados: Dados, mov: Movimento, escopo: Escopo): Mudanca {
       valor: mov.valor,
       descricao: mov.descricao,
       cartao_id: mov.cartao_id,
+      conta_id: mov.conta_id,
+      conta_destino_id: mov.conta_destino_id,
       recorrencia_id: rec.id,
       ocorrencia: mov.ocorrencia,
       pulado: true,
@@ -144,7 +154,7 @@ export function apagar(dados: Dados, mov: Movimento, escopo: Escopo): Mudanca {
 /** Aplica uma mudança nos dados em memória (o armazém recebe a mesma mudança em paralelo). */
 export function aplicar(dados: Dados, m: Mudanca): Dados {
   const out: Dados = { ...dados };
-  const chave = { lancamentos: 'lancamentos', recorrencias: 'recorrencias', previsao_itens: 'previsao', cartoes: 'cartoes', tags: 'tags' } as const;
+  const chave = { lancamentos: 'lancamentos', recorrencias: 'recorrencias', previsao_itens: 'previsao', cartoes: 'cartoes', contas: 'contas', tags: 'tags' } as const;
   for (const t of Object.keys(chave) as Tabela[]) {
     const k = chave[t];
     let lista = out[k] as { id: string }[];

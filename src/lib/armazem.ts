@@ -1,11 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { Cartao, Dados, Dia, ItemPrevisao, Lancamento, Perfil, Recorrencia, Tag } from './tipos';
+import type { Cartao, Conta, Dados, Dia, ItemPrevisao, Lancamento, Perfil, Recorrencia, Tag } from './tipos';
 
 export interface Linhas {
   lancamentos: Lancamento;
   recorrencias: Recorrencia;
   previsao_itens: ItemPrevisao;
   cartoes: Cartao;
+  contas: Conta;
   tags: Tag;
 }
 export type Tabela = keyof Linhas;
@@ -15,6 +16,7 @@ const CHAVE_DADOS: Record<Tabela, keyof Dados> = {
   recorrencias: 'recorrencias',
   previsao_itens: 'previsao',
   cartoes: 'cartoes',
+  contas: 'contas',
   tags: 'tags',
 };
 
@@ -31,17 +33,20 @@ export interface Armazem {
 }
 
 export function vazio(): Dados {
-  return { perfil: { nome: '', divisor_dias: 30 }, lancamentos: [], recorrencias: [], previsao: [], cartoes: [], checkins: [], tags: [] };
+  return { perfil: { nome: '', divisor_dias: 30 }, lancamentos: [], recorrencias: [], previsao: [], cartoes: [], contas: [], checkins: [], tags: [] };
 }
 
-/** Completa dados salvos por versões antigas (sem tags). */
+/** Completa dados salvos por versões antigas (sem tags, sem contas). */
 function normalizar(d: Dados): Dados {
+  const conta = <T extends { conta_id?: string | null; conta_destino_id?: string | null }>(x: T) => ({ ...x, conta_id: x.conta_id ?? null, conta_destino_id: x.conta_destino_id ?? null });
   return {
     ...vazio(),
     ...d,
     tags: d.tags ?? [],
-    lancamentos: (d.lancamentos ?? []).map((l) => ({ ...l, tag_ids: l.tag_ids ?? [] })),
-    recorrencias: (d.recorrencias ?? []).map((r) => ({ ...r, tag_ids: r.tag_ids ?? [] })),
+    contas: d.contas ?? [],
+    cartoes: (d.cartoes ?? []).map((c) => ({ ...c, conta_id: c.conta_id ?? null })),
+    lancamentos: (d.lancamentos ?? []).map((l) => conta({ ...l, tag_ids: l.tag_ids ?? [] })),
+    recorrencias: (d.recorrencias ?? []).map((r) => conta({ ...r, tag_ids: r.tag_ids ?? [] })),
   };
 }
 
@@ -107,15 +112,16 @@ export function armazemLocal(): Armazem {
 /* ---------- nuvem: Supabase com login ---------- */
 
 const CAMPOS: Record<Tabela, string> = {
-  lancamentos: 'id,data,tipo,valor,descricao,cartao_id,recorrencia_id,ocorrencia,pulado,tag_ids',
-  recorrencias: 'id,tipo,descricao,valor,frequencia,inicio,ocorrencias,fim,cartao_id,tag_ids',
+  lancamentos: 'id,data,tipo,valor,descricao,cartao_id,conta_id,conta_destino_id,recorrencia_id,ocorrencia,pulado,tag_ids',
+  recorrencias: 'id,tipo,descricao,valor,frequencia,inicio,ocorrencias,fim,cartao_id,conta_id,conta_destino_id,tag_ids',
   previsao_itens: 'id,descricao,valor',
-  cartoes: 'id,nome,dia_fechamento,dia_vencimento',
+  cartoes: 'id,nome,dia_fechamento,dia_vencimento,conta_id',
+  contas: 'id,nome,ordem',
   tags: 'id,nome,cor,conta_saldo,conta_performance,conta_economizado,conta_custo_vida,conta_diario_medio',
 };
 
 /** Ordem de gravação respeitando as chaves estrangeiras. */
-const ORDEM: Tabela[] = ['tags', 'cartoes', 'previsao_itens', 'recorrencias', 'lancamentos'];
+const ORDEM: Tabela[] = ['tags', 'contas', 'cartoes', 'previsao_itens', 'recorrencias', 'lancamentos'];
 
 export function armazemNuvem(sb: SupabaseClient, userId: string): Armazem {
   const falhou = (erro: { message: string } | null) => {
@@ -126,7 +132,7 @@ export function armazemNuvem(sb: SupabaseClient, userId: string): Armazem {
   return {
     modo: 'nuvem',
     async carregar() {
-      const [perfil, lanc, rec, prev, cart, chk, tags] = await Promise.all([
+      const [perfil, lanc, rec, prev, cart, chk, tags, contas] = await Promise.all([
         sb.from('perfis').select('nome,divisor_dias').eq('user_id', userId).maybeSingle(),
         sb.from('lancamentos').select(CAMPOS.lancamentos).order('data').limit(20000),
         sb.from('recorrencias').select(CAMPOS.recorrencias).order('inicio'),
@@ -134,8 +140,9 @@ export function armazemNuvem(sb: SupabaseClient, userId: string): Armazem {
         sb.from('cartoes').select(CAMPOS.cartoes).order('nome'),
         sb.from('checkins').select('dia'),
         sb.from('tags').select(CAMPOS.tags).order('nome'),
+        sb.from('contas').select(CAMPOS.contas).order('ordem'),
       ]);
-      for (const r of [perfil, lanc, rec, prev, cart, chk, tags]) falhou(r.error);
+      for (const r of [perfil, lanc, rec, prev, cart, chk, tags, contas]) falhou(r.error);
       return {
         perfil: (perfil.data as Perfil | null) ?? { nome: '', divisor_dias: 30 },
         lancamentos: ((lanc.data ?? []) as unknown as Lancamento[]).map(numero),
@@ -144,6 +151,7 @@ export function armazemNuvem(sb: SupabaseClient, userId: string): Armazem {
         cartoes: (cart.data ?? []) as unknown as Cartao[],
         checkins: ((chk.data ?? []) as { dia: string }[]).map((c) => c.dia),
         tags: (tags.data ?? []) as unknown as Tag[],
+        contas: (contas.data ?? []) as unknown as Conta[],
       };
     },
     async salvar(tabela, linhas) {

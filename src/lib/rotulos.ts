@@ -1,4 +1,4 @@
-import type { ContasTag, CorTag, Tipo } from './tipos';
+import type { ContasTag, CorTag, Tipo, TipoMov } from './tipos';
 
 export interface RotuloTipo {
   tipo: Tipo;
@@ -19,14 +19,28 @@ export const TIPOS: RotuloTipo[] = [
   { tipo: 'cartao', nome: 'cartão', plural: 'cartão', menu: 'gastos com cartão', dica: 'compras ou a fatura do cartão' },
 ];
 
-export const rotulo = (t: Tipo): RotuloTipo => TIPOS.find((x) => x.tipo === t)!;
+/** A transferência não tem coluna na grade: aparece na lista do dia e no menu adicionar quando há 2 contas. */
+export const TRANSFERENCIA = {
+  tipo: 'transferencia' as const,
+  nome: 'transferência',
+  plural: 'transferências',
+  menu: 'transferência',
+  dica: 'de uma conta para outra',
+};
 
-export const COR_TIPO: Record<Tipo, string> = {
+export function rotulo(t: Tipo): RotuloTipo;
+export function rotulo(t: TipoMov): Omit<RotuloTipo, 'tipo'> & { tipo: TipoMov };
+export function rotulo(t: TipoMov) {
+  return t === 'transferencia' ? TRANSFERENCIA : TIPOS.find((x) => x.tipo === t)!;
+}
+
+export const COR_TIPO: Record<TipoMov, string> = {
   entrada: 'var(--entrada)',
   saida: 'var(--saida)',
   diario: 'var(--diario)',
   economia: 'var(--economia)',
   cartao: 'var(--cartao)',
+  transferencia: 'var(--transferencia)',
 };
 
 

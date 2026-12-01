@@ -6,6 +6,8 @@ import {
   IconeBaixar,
   IconeCartao,
   IconeCartaoMais,
+  IconeConta,
+  IconeContaMais,
   IconeCheck,
   IconeChevronBaixo,
   IconeChevronDir,
@@ -31,9 +33,9 @@ import { rotuloDia, somarDias } from '../lib/datas';
 import { useGrana } from '../lib/estado';
 import { lerValor, moeda, valorParaCampo } from '../lib/formato';
 import { ehArquivoExportado, paraDados } from '../lib/importar';
-import { previsaoDiaria, totalPrevisaoMensal } from '../lib/motor';
+import { contasOrdenadas, previsaoDiaria, resumoDiario, totalPrevisaoMensal } from '../lib/motor';
 import { rotulo } from '../lib/rotulos';
-import type { Cartao, Dados, ItemPrevisao, Recorrencia } from '../lib/tipos';
+import type { Cartao, Conta, Dados, ItemPrevisao, Recorrencia } from '../lib/tipos';
 
 /* ---------- peças comuns ---------- */
 
@@ -124,6 +126,9 @@ export function Menu() {
           </LinhaMenu>
           <LinhaMenu para="/menu/previsao-diario" icone={<PrevisaoIcone tamanho={20} />}>
             previsão de diário
+          </LinhaMenu>
+          <LinhaMenu para="/menu/contas" icone={<IconeConta />}>
+            contas
           </LinhaMenu>
           <LinhaMenu para="/menu/cartoes" icone={<IconeCartao />}>
             cartões de crédito
@@ -345,9 +350,127 @@ export function Cartoes() {
   );
 }
 
+/* ---------- contas ---------- */
+
+export function Contas() {
+  const { dados, hoje, mudar } = useGrana();
+  const [editando, setEditando] = useState<Conta | 'nova' | null>(null);
+  const ordem = contasOrdenadas(dados);
+  const saldos = resumoDiario(dados, hoje, hoje, hoje)[0]?.porConta ?? {};
+  // Regrava a ordem 0, 1, 2... para a lista não depender de valores repetidos.
+  const reordenar = (lista: Conta[]) => mudar({ salvar: { contas: lista.map((c, i) => ({ ...c, ordem: i })) }, apagar: {} });
+  const mover = (i: number, para: number) => {
+    const lista = [...ordem];
+    const [c] = lista.splice(i, 1);
+    lista.splice(para, 0, c);
+    reordenar(lista);
+  };
+  return (
+    <>
+      <BarraTitulo titulo="contas" voltar="/menu" />
+      <div className="pagina estreita">
+        <p className="meta" style={{ marginTop: 0 }}>
+          Onde o seu dinheiro está. Cada movimentação sai de uma conta (ou entra nela); sem escolher, vale a principal. Clique no saldo de um dia para ver quanto tem em cada conta.
+        </p>
+        <div className="rotulo">
+          contas
+          <button onClick={() => setEditando('nova')} aria-label="Adicionar conta">
+            <IconeContaMais />
+          </button>
+        </div>
+        <div className="caixa">
+          {ordem.map((c, i) => (
+            <div className="linha-caixa" key={c.id}>
+              <span className="desc">
+                <span className="forte" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <IconeConta /> {c.nome}
+                </span>
+                <small style={{ marginTop: 6 }}>
+                  {i === 0 ? 'principal · ' : ''}hoje: {moeda(saldos[c.id] ?? 0)}
+                </small>
+              </span>
+              {i > 0 && (
+                <button className="botao-texto" onClick={() => mover(i, 0)} aria-label={`Tornar ${c.nome} a conta principal`}>
+                  tornar principal
+                </button>
+              )}
+              <button className="icone-botao" onClick={() => setEditando(c)} aria-label={`Editar ${c.nome}`}>
+                <IconeKebab />
+              </button>
+            </div>
+          ))}
+          {ordem.length === 0 && (
+            <p className="meta" style={{ padding: 16, margin: 0 }}>
+              Nenhuma conta ainda. Sem contas, o grana mostra um saldo só, como sempre.
+            </p>
+          )}
+        </div>
+      </div>
+      {editando && (
+        <ModalConta
+          conta={editando === 'nova' ? null : editando}
+          onFechar={() => setEditando(null)}
+          onSalvar={(c) => mudar({ salvar: { contas: [c] }, apagar: {} })}
+          onApagar={(id) => mudar({ salvar: {}, apagar: { contas: [id] } })}
+          proximaOrdem={ordem.length}
+        />
+      )}
+    </>
+  );
+}
+
+function ModalConta({ conta, onFechar, onSalvar, onApagar, proximaOrdem }: { conta: Conta | null; onFechar(): void; onSalvar(c: Conta): void; onApagar(id: string): void; proximaOrdem: number }) {
+  const [nome, setNome] = useState(conta?.nome ?? '');
+  const ok = !!nome.trim();
+  const salvar = () => {
+    if (!ok) return;
+    onSalvar({ id: conta?.id ?? crypto.randomUUID(), nome: nome.trim().slice(0, 40), ordem: conta?.ordem ?? proximaOrdem });
+    onFechar();
+  };
+  return (
+    <ModalSimples
+      titulo={conta ? 'editar conta' : 'nova conta'}
+      onFechar={onFechar}
+      rodape={
+        <>
+          <button className="botao-acao" style={{ '--cor': 'var(--transferencia)', color: '#fff' } as React.CSSProperties} disabled={!ok} onClick={salvar}>
+            salvar
+          </button>
+          {conta && (
+            <BotaoConfirmar
+              rotulo="apagar"
+              onConfirmar={() => {
+                onApagar(conta.id);
+                onFechar();
+              }}
+            />
+          )}
+        </>
+      }
+    >
+      <label className="linha-form">
+        <IconeConta />
+        <input
+          value={nome}
+          onChange={(e) => setNome(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && salvar()}
+          placeholder="nome da conta (ex.: Nubank, VR)"
+          autoFocus
+          maxLength={40}
+          aria-label="Nome da conta"
+        />
+      </label>
+      {conta && <p className="meta">Apagar a conta não apaga as movimentações: elas passam para a conta principal.</p>}
+    </ModalSimples>
+  );
+}
+
 const diaValido = (s: string) => Math.max(1, Math.min(31, parseInt(s, 10) || 1));
 
 function ModalCartao({ cartao, onFechar, onSalvar, onApagar }: { cartao: Cartao | null; onFechar(): void; onSalvar(c: Cartao): void; onApagar(id: string): void }) {
+  const { dados } = useGrana();
+  const contas = contasOrdenadas(dados);
+  const [contaId, setContaId] = useState(cartao?.conta_id ?? '');
   const [nome, setNome] = useState(cartao?.nome ?? '');
   const [fecha, setFecha] = useState(String(cartao?.dia_fechamento ?? ''));
   const [vence, setVence] = useState(String(cartao?.dia_vencimento ?? ''));
@@ -363,7 +486,13 @@ function ModalCartao({ cartao, onFechar, onSalvar, onApagar }: { cartao: Cartao 
             style={{ '--cor': 'var(--cartao)', color: '#fff' } as React.CSSProperties}
             disabled={!ok}
             onClick={() => {
-              onSalvar({ id: cartao?.id ?? crypto.randomUUID(), nome: nome.trim(), dia_fechamento: diaValido(fecha), dia_vencimento: diaValido(vence) });
+              onSalvar({
+                id: cartao?.id ?? crypto.randomUUID(),
+                nome: nome.trim(),
+                dia_fechamento: diaValido(fecha),
+                dia_vencimento: diaValido(vence),
+                conta_id: contaId || null,
+              });
               onFechar();
             }}
           >
@@ -393,6 +522,22 @@ function ModalCartao({ cartao, onFechar, onSalvar, onApagar }: { cartao: Cartao 
         <span>dia do vencimento</span>
         <input inputMode="numeric" value={vence} onChange={(e) => setVence(e.target.value.replace(/\D/g, '').slice(0, 2))} placeholder="10" style={{ textAlign: 'right' }} />
       </label>
+      {contas.length > 0 && (
+        <label className="linha-form">
+          <IconeConta />
+          <span>paga pela conta</span>
+          <span className="direita">{contas.find((c) => c.id === contaId)?.nome ?? `${contas[0].nome} (principal)`}</span>
+          <IconeChevronBaixo />
+          <select className="cobre" value={contaId} onChange={(e) => setContaId(e.target.value)} aria-label="Conta que paga a fatura">
+            <option value="">{contas[0].nome} (principal)</option>
+            {contas.slice(1).map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.nome}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
     </ModalSimples>
   );
 }
@@ -601,6 +746,13 @@ export function Ajuda() {
           Tags agrupam movimentações de qualquer tipo (viagem, casa, filhos…). Marque uma ou mais ao adicionar ou editar, e veja quanto cada tag movimentou no mês em tags. No
           avançado de cada tag, você escolhe se as movimentações dela entram nos saldos, na performance, no economizado, no custo de vida e no diário médio. Apagar uma tag só
           tira a etiqueta: as movimentações continuam.
+        </p>
+        <h2>como funcionam as contas e as transferências?</h2>
+        <p>
+          Em menu › contas você cadastra onde o dinheiro está (conta do banco, carteira digital, vale-refeição). A primeira da lista é a principal: tudo que você lança sem
+          escolher conta sai dela (ou entra nela), e a previsão de diário também. Compras no cartão saem da conta que paga a fatura, escolhida no cartão. Clique no saldo de
+          um dia para ver quanto tem em cada conta; uma conta no vermelho aparece em vermelho mesmo com o total positivo. A transferência tira de uma conta e põe em outra:
+          o total não muda, e ela não conta como entrada nem como saída nos totais.
         </p>
         <h2>o que é conferir o dia?</h2>
         <p>Toque no número do dia na grade de saldos para marcar que você já revisou os gastos dele. O dia ganha um canto verde.</p>

@@ -1,11 +1,47 @@
 import { cadaDia, diasNoMes, dia, fimDoMes, inicioDoMes, partes, somarDias, somarMeses } from './datas';
-import type { ContasTag, Dados, Dia, Movimento, Recorrencia, ResumoDia, Tag, Tipo } from './tipos';
+import type { Conta, ContasTag, Dados, Dia, Movimento, Recorrencia, ResumoDia, Tag, Tipo, TipoMov } from './tipos';
 
 /** Tudo é somado em centavos inteiros para o saldo não acumular erro de ponto flutuante. */
 const cent = (v: number) => Math.round(v * 100);
 const real = (c: number) => c / 100;
 
-const SINAL: Record<Tipo, 1 | -1> = { entrada: 1, saida: -1, diario: -1, economia: -1, cartao: -1 };
+/** A transferência só move dinheiro entre contas: no total ela vale zero. */
+const SINAL: Record<TipoMov, 1 | -1 | 0> = { entrada: 1, saida: -1, diario: -1, economia: -1, cartao: -1, transferencia: 0 };
+
+/** Contas na ordem da lista; a primeira é a principal. */
+export function contasOrdenadas(dados: Pick<Dados, 'contas'>): Conta[] {
+  return [...dados.contas].sort((a, b) => a.ordem - b.ordem || a.nome.localeCompare(b.nome));
+}
+
+/**
+ * Em qual conta a movimentação mexe. Sem conta marcada: a do cartão (para compras no cartão)
+ * ou a principal. Uma conta que não existe mais também cai na principal.
+ */
+export function resolverConta(dados: Pick<Dados, 'contas' | 'cartoes'>): (m: Pick<Movimento, 'tipo' | 'conta_id' | 'cartao_id'>) => string | null {
+  const ordem = contasOrdenadas(dados);
+  const principal = ordem[0]?.id ?? null;
+  const existe = new Set(ordem.map((c) => c.id));
+  const contaDoCartao = new Map(dados.cartoes.map((c) => [c.id, c.conta_id]));
+  return (m) => {
+    let id = m.conta_id;
+    if (!id && m.tipo === 'cartao' && m.cartao_id) id = contaDoCartao.get(m.cartao_id) ?? null;
+    return id && existe.has(id) ? id : principal;
+  };
+}
+
+/** Texto curto de onde a movimentação mexe: "VR" ou, na transferência, "Nubank → VR". Vazio sem contas. */
+export function nomeContaMov(dados: Pick<Dados, 'contas' | 'cartoes'>, m: Pick<Movimento, 'tipo' | 'conta_id' | 'cartao_id' | 'conta_destino_id'>): string {
+  if (dados.contas.length === 0) return '';
+  const nome = (id: string | null) => dados.contas.find((c) => c.id === id)?.nome ?? '';
+  const origem = nome(resolverConta(dados)(m));
+  return m.tipo === 'transferencia' ? `${origem} → ${nome(contaDestino(dados, m.conta_destino_id))}` : origem;
+}
+
+/** Conta que recebe a transferência (sem conta válida, a principal). */
+function contaDestino(dados: Pick<Dados, 'contas'>, id: string | null): string | null {
+  const ordem = contasOrdenadas(dados);
+  return id && ordem.some((c) => c.id === id) ? id : (ordem[0]?.id ?? null);
+}
 
 /** Teto de ocorrências geradas por série, para uma recorrência diária sem fim não travar o app. */
 const TETO_OCORRENCIAS = 4000;
@@ -68,6 +104,8 @@ export function movimentos(dados: Dados, de: Dia, ate: Dia): Movimento[] {
         valor: r.valor,
         descricao: r.descricao,
         cartao_id: r.cartao_id,
+        conta_id: r.conta_id ?? null,
+        conta_destino_id: r.conta_destino_id ?? null,
         lancamento_id: null,
         recorrencia_id: r.id,
         ocorrencia: d,
@@ -88,6 +126,8 @@ export function movimentos(dados: Dados, de: Dia, ate: Dia): Movimento[] {
       valor: l.valor,
       descricao: l.descricao,
       cartao_id: l.cartao_id,
+      conta_id: l.conta_id ?? null,
+      conta_destino_id: l.conta_destino_id ?? null,
       lancamento_id: l.id,
       recorrencia_id: l.recorrencia_id,
       ocorrencia: l.ocorrencia,
@@ -118,6 +158,7 @@ export function primeiroDia(dados: Dados): Dia | null {
  * Saldo de cada dia em [de, ate]. O saldo é o acumulado desde o primeiro lançamento.
  * Nos dias depois de `hoje` sem nenhum diário lançado, entra a previsão diária.
  * As colunas mostram todas as movimentações; o saldo pula as de tags marcadas para ficar de fora dele.
+ * Com contas cadastradas, `porConta` divide o saldo entre elas; a previsão diária sai da principal.
  */
 export function resumoDiario(dados: Dados, de: Dia, ate: Dia, hoje: Dia): ResumoDia[] {
   const inicio = primeiroDia(dados);
@@ -132,20 +173,34 @@ export function resumoDiario(dados: Dados, de: Dia, ate: Dia, hoje: Dia): Resumo
   }
 
   const tagsPorId = mapaTags(dados);
+  const ordem = contasOrdenadas(dados);
+  const principal = ordem[0]?.id ?? null;
+  const contaDe = resolverConta(dados);
+  const porConta = new Map<string, number>(ordem.map((c) => [c.id, 0]));
+  const mexer = (id: string | null, v: number) => {
+    if (id) porConta.set(id, (porConta.get(id) ?? 0) + v);
+  };
   const out: ResumoDia[] = [];
   let saldo = 0;
   for (const d of cadaDia(comeco, ate)) {
     const t = { entrada: 0, saida: 0, diario: 0, economia: 0, cartao: 0 };
     let temDiario = false;
     for (const m of porDia.get(d) ?? []) {
-      t[m.tipo] += cent(m.valor);
+      const v = cent(m.valor);
+      if (m.tipo !== 'transferencia') t[m.tipo] += v;
       if (m.tipo === 'diario') temDiario = true;
-      if (contaEm(m, 'conta_saldo', tagsPorId)) saldo += SINAL[m.tipo] * cent(m.valor);
+      if (!contaEm(m, 'conta_saldo', tagsPorId)) continue;
+      saldo += SINAL[m.tipo] * v;
+      if (m.tipo === 'transferencia') {
+        mexer(contaDe(m), -v);
+        mexer(contaDestino(dados, m.conta_destino_id), v);
+      } else mexer(contaDe(m), SINAL[m.tipo] * v);
     }
     const diarioPrevisto = d > hoje && !temDiario && prev > 0;
     if (diarioPrevisto) {
       t.diario += prev;
       saldo -= prev;
+      mexer(principal, -prev);
     }
     if (d < de) continue;
     out.push({
@@ -157,6 +212,7 @@ export function resumoDiario(dados: Dados, de: Dia, ate: Dia, hoje: Dia): Resumo
       cartao: real(t.cartao),
       diarioPrevisto,
       saldo: real(saldo),
+      porConta: Object.fromEntries([...porConta].map(([id, c]) => [id, real(c)])),
     });
   }
   return out;
@@ -206,7 +262,7 @@ export function totaisMes(dados: Dados, mes: Dia, hoje: Dia): TotaisMes {
 
   // Cada cálculo soma só o que as tags deixam entrar nele; as somas sem `conta` são as movimentações do mês.
   const soma = (tipos: Tipo[], conta?: keyof ContasTag) =>
-    movs.reduce((s, m) => (tipos.includes(m.tipo) && (!conta || contaEm(m, conta, tagsPorId)) ? s + cent(m.valor) : s), 0);
+    movs.reduce((s, m) => (m.tipo !== 'transferencia' && tipos.includes(m.tipo) && (!conta || contaEm(m, conta, tagsPorId)) ? s + cent(m.valor) : s), 0);
 
   const entradas = soma(['entrada']);
   const custo = soma(['saida', 'diario', 'cartao'], 'conta_custo_vida');
@@ -252,6 +308,7 @@ export function totaisPorTag(dados: Dados, de: Dia, ate: Dia): Map<string, Totai
   for (const t of dados.tags) out.set(t.id, { entradas: 0, saidas: 0, diarios: 0, economias: 0, cartao: 0, gastos: 0, movimentos: [] });
   const campo = { entrada: 'entradas', saida: 'saidas', diario: 'diarios', economia: 'economias', cartao: 'cartao' } as const;
   for (const m of movimentos(dados, de, ate)) {
+    if (m.tipo === 'transferencia') continue;
     for (const id of m.tag_ids) {
       const t = out.get(id);
       if (!t) continue;

@@ -3,12 +3,14 @@ import { partes } from '../lib/datas';
 import { useGrana } from '../lib/estado';
 import { lerValor, moeda, valorParaCampo } from '../lib/formato';
 import { apagar, criar, editar, type Escopo } from '../lib/operacoes';
-import { COR_TIPO, rotulo, TIPOS } from '../lib/rotulos';
-import type { Dia, Frequencia, Movimento, Tipo } from '../lib/tipos';
+import { contasOrdenadas } from '../lib/motor';
+import { COR_TIPO, rotulo, TIPOS, TRANSFERENCIA } from '../lib/rotulos';
+import type { Dia, Frequencia, Movimento, TipoMov } from '../lib/tipos';
 import {
   IconeCalendario,
   IconeCartao,
   IconeChevronBaixo,
+  IconeConta,
   IconeDinheiro,
   IconeFechar,
   IconeLapis,
@@ -33,7 +35,7 @@ const ESCOPOS: { e: Escopo; nome: string }[] = [
   { e: 'todas', nome: 'todas' },
 ];
 
-type Props = { onFechar(): void } & ({ novo: { data: Dia; tipo?: Tipo; tagIds?: string[] } } | { mov: Movimento });
+type Props = { onFechar(): void } & ({ novo: { data: Dia; tipo?: TipoMov; tagIds?: string[] } } | { mov: Movimento });
 
 function dataCurta(d: Dia): string {
   const [y, m, dd] = partes(d);
@@ -48,7 +50,14 @@ export function FormLancamento(props: Props) {
   const fechar = useRef(props.onFechar);
   fechar.current = props.onFechar;
 
-  const [tipo, setTipo] = useState<Tipo>(mov?.tipo ?? ('novo' in props ? props.novo.tipo : undefined) ?? 'saida');
+  const [tipo, setTipo] = useState<TipoMov>(mov?.tipo ?? ('novo' in props ? props.novo.tipo : undefined) ?? 'saida');
+  const contas = contasOrdenadas(dados);
+  const principal = contas[0];
+  // '' = conta principal (ou, no cartão, a conta que paga a fatura).
+  const [conta, setConta] = useState<string>(mov?.conta_id ?? '');
+  const [destino, setDestino] = useState<string>(mov?.conta_destino_id ?? (mov ? '' : (contas[1]?.id ?? '')));
+  const tipos = contas.length >= 2 || tipo === 'transferencia' ? [...TIPOS, TRANSFERENCIA] : TIPOS;
+  const nomeConta = (id: string) => contas.find((c) => c.id === id)?.nome ?? (principal ? `${principal.nome} (principal)` : '');
   const [valor, setValor] = useState(mov ? valorParaCampo(mov.valor) : '');
   const [descricao, setDescricao] = useState(mov?.descricao ?? '');
   const [data, setData] = useState<Dia>(mov?.data ?? ('novo' in props ? props.novo.data : ''));
@@ -86,12 +95,17 @@ export function FormLancamento(props: Props) {
     if (!Number.isFinite(numeroValor) || numeroValor < 0) return setErro('Digite um valor.');
     if (!data) return setErro('Escolha a data.');
     if (freq && !semFim && !(parseInt(vezes, 10) >= 2)) return setErro('Quantas vezes? Pelo menos 2.');
+    const transf = tipo === 'transferencia';
+    if (transf && (conta || principal?.id) === (destino || principal?.id)) return setErro('Escolha contas diferentes para a transferência.');
     const campos = {
       data,
       tipo,
       valor: numeroValor,
       descricao: descricao.trim(),
       cartao_id: tipo === 'cartao' ? cartao || null : null,
+      // No cartão, a conta vem do cartão (quem paga a fatura); nas outras, a escolhida aqui.
+      conta_id: tipo === 'cartao' ? null : conta || null,
+      conta_destino_id: transf ? destino || null : null,
       tag_ids: tagIds.filter((id) => dados.tags.some((t) => t.id === id)),
     };
     const m = mov ? editar(dados, mov, campos, escopo) : criar(campos, freq ? { frequencia: freq, vezes: nVezes, dividir: dividir && !!nVezes } : null);
@@ -136,8 +150,8 @@ export function FormLancamento(props: Props) {
             <span>{r.nome}</span>
             <span className="direita" />
             <IconeChevronBaixo />
-            <select className="cobre" value={tipo} onChange={(e) => setTipo(e.target.value as Tipo)} aria-label="Tipo">
-              {TIPOS.map((t) => (
+            <select className="cobre" value={tipo} onChange={(e) => setTipo(e.target.value as TipoMov)} aria-label="Tipo">
+              {tipos.map((t) => (
                 <option key={t.tipo} value={t.tipo}>
                   {t.menu}
                 </option>
@@ -164,6 +178,40 @@ export function FormLancamento(props: Props) {
               style={{ position: 'absolute', inset: 0, opacity: 0, height: '100%', cursor: 'pointer' }}
             />
           </label>
+
+          {contas.length > 0 && tipo !== 'cartao' && (
+            <label className="linha-form">
+              <IconeConta />
+              <span>{tipo === 'transferencia' ? 'de' : tipo === 'entrada' ? 'entra em' : 'sai de'}</span>
+              <span className="direita">{nomeConta(conta)}</span>
+              <IconeChevronBaixo />
+              <select className="cobre" value={conta} onChange={(e) => setConta(e.target.value)} aria-label="Conta">
+                <option value="">{principal.nome} (principal)</option>
+                {contas.slice(1).map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nome}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+
+          {tipo === 'transferencia' && contas.length > 0 && (
+            <label className="linha-form">
+              <IconeConta />
+              <span>para</span>
+              <span className="direita">{nomeConta(destino)}</span>
+              <IconeChevronBaixo />
+              <select className="cobre" value={destino} onChange={(e) => setDestino(e.target.value)} aria-label="Conta de destino">
+                <option value="">{principal.nome} (principal)</option>
+                {contas.slice(1).map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nome}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
 
           {tipo === 'cartao' && (
             <label className="linha-form">

@@ -22,6 +22,7 @@
   --diario: #ec4899;
   --economia: #84cc16;
   --cartao: #7c3aed;
+  --transferencia: #3b82f6;
   --saldo-pos: #3a7a2f;
   --saldo-neg: #a3302a;
   --saldo-texto: #ededee;
@@ -1548,6 +1549,35 @@ select {
 
 .saldo-gaveta.neg {
   background: var(--saldo-neg);
+}
+
+/* Divisão do saldo do dia entre as contas, logo abaixo do total. */
+.saldo-contas {
+  margin: -4px 6px 14px;
+  border: 1px solid var(--linha);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.saldo-contas > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  font-size: 14px;
+}
+
+.saldo-contas > div + div {
+  border-top: 1px solid var(--linha);
+}
+
+.saldo-contas > div > span:last-child {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.saldo-contas > .neg > span:last-child {
+  color: var(--saida);
 }
 
 /* ---------- entrar ---------- */

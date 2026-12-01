@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { Tipo } from '../lib/tipos';
+import type { TipoMov } from '../lib/tipos';
 
 const traco = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
 
@@ -13,17 +13,20 @@ function Svg({ children, tamanho = 20 }: { children: ReactNode; tamanho?: number
 
 /* ---------- tipos de movimento: círculo colorido com seta ou letra ---------- */
 
-const COR: Record<Tipo, string> = {
+const COR: Record<TipoMov, string> = {
   entrada: 'var(--entrada)',
   saida: 'var(--saida)',
   diario: 'var(--diario)',
   economia: 'var(--economia)',
   cartao: 'var(--cartao)',
+  transferencia: 'var(--transferencia)',
 };
 
-const LETRA: Partial<Record<Tipo, string>> = { diario: 'D', economia: 'E', cartao: 'C' };
+const LETRA: Partial<Record<TipoMov, string>> = { diario: 'D', economia: 'E', cartao: 'C' };
 
-function Glifo({ tipo }: { tipo: Tipo }) {
+function Glifo({ tipo }: { tipo: TipoMov }) {
+  if (tipo === 'transferencia')
+    return <path d="M5.6 8h8.2M11.4 5.6 13.8 8l-2.4 2.4M14.4 12H6.2M8.6 9.6 6.2 12l2.4 2.4" fill="none" stroke="var(--glifo)" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" />;
   if (tipo === 'entrada') return <path d="M13.2 6.8 7 13M7 8.6V13h4.4" fill="none" stroke="var(--glifo)" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" />;
   if (tipo === 'saida') return <path d="M6.8 13.2 13 7M8.6 7H13v4.4" fill="none" stroke="var(--glifo)" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" />;
   return (
@@ -34,7 +37,7 @@ function Glifo({ tipo }: { tipo: Tipo }) {
 }
 
 /** Ícone redondo do tipo. `apagado` = cinza, para valores zerados. */
-export function TipoIcone({ tipo, apagado, tamanho = 16 }: { tipo: Tipo; apagado?: boolean; tamanho?: number }) {
+export function TipoIcone({ tipo, apagado, tamanho = 16 }: { tipo: TipoMov; apagado?: boolean; tamanho?: number }) {
   return (
     <svg viewBox="0 0 20 20" width={tamanho} height={tamanho} aria-hidden="true" className={`tipo-icone${apagado ? ' apagado' : ''}`}>
       <circle cx="10" cy="10" r="9.2" fill={apagado ? 'var(--icone-apagado)' : COR[tipo]} />
@@ -219,6 +222,19 @@ export const IconeCartao = () => (
 export const IconeCartaoMais = () => (
   <Svg>
     <path d="M18 9V6.5a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h7M2 8.5h16M16 12v6M13 15h6" {...traco} />
+  </Svg>
+);
+
+/** Prédio de banco: as contas onde o dinheiro está. */
+export const IconeConta = () => (
+  <Svg>
+    <path d="M2.5 7.5 10 3l7.5 4.5M3.5 16.5h13M4.5 9.5v5M8.2 9.5v5M11.8 9.5v5M15.5 9.5v5" {...traco} />
+  </Svg>
+);
+
+export const IconeContaMais = () => (
+  <Svg>
+    <path d="M2.5 7.5 10 3l7.5 4.5M3.5 16.5h7M4.5 9.5v5M8.2 9.5v5M11.8 9.5v2.5M16 12v6M13 15h6" {...traco} />
   </Svg>
 );
 

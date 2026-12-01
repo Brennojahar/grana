@@ -7,7 +7,7 @@ import { partes } from './lib/datas';
 import { ProvedorGrana, useGrana } from './lib/estado';
 import { Entrar } from './telas/Entrar';
 import { Horizonte } from './telas/Horizonte';
-import { Ajuda, Cartoes, Configuracoes, Menu, Perfil, PrevisaoDiario, Repeticoes } from './telas/Menu';
+import { Ajuda, Cartoes, Configuracoes, Contas, Menu, Perfil, PrevisaoDiario, Repeticoes } from './telas/Menu';
 import { Movimentacoes } from './telas/Movimentacoes';
 import { TagDetalhe, Tags } from './telas/Tags';
 import { EVENTO_IR_PRA_HOJE, Saldos } from './telas/Saldos';
@@ -41,6 +41,7 @@ function Portao() {
           <Route path="menu/perfil" element={<Perfil />} />
           <Route path="menu/previsao-diario" element={<PrevisaoDiario />} />
           <Route path="menu/cartoes" element={<Cartoes />} />
+          <Route path="menu/contas" element={<Contas />} />
           <Route path="menu/repeticoes" element={<Repeticoes />} />
           <Route path="menu/configuracoes" element={<Configuracoes />} />
           <Route path="menu/ajuda" element={<Ajuda />} />

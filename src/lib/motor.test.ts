@@ -10,7 +10,7 @@ let n = 0;
 const id = () => `id${++n}`;
 
 function base(): Dados {
-  return { perfil: { nome: '', divisor_dias: 30 }, lancamentos: [], recorrencias: [], previsao: [], cartoes: [], checkins: [], tags: [] };
+  return { perfil: { nome: '', divisor_dias: 30 }, lancamentos: [], recorrencias: [], previsao: [], cartoes: [], contas: [], checkins: [], tags: [] };
 }
 
 describe('datas', () => {
@@ -26,8 +26,8 @@ describe('motor', () => {
     const d = base();
     d.previsao = [{ id: id(), descricao: 'comida', valor: 300 }];
     d.lancamentos = [
-      { id: id(), data: '2026-01-01', tipo: 'entrada', valor: 1000, descricao: 'x', cartao_id: null, recorrencia_id: null, ocorrencia: null, pulado: false, tag_ids: [] },
-      { id: id(), data: '2026-01-03', tipo: 'diario', valor: 25, descricao: 'pão', cartao_id: null, recorrencia_id: null, ocorrencia: null, pulado: false, tag_ids: [] },
+      { id: id(), data: '2026-01-01', tipo: 'entrada', valor: 1000, descricao: 'x', cartao_id: null, conta_id: null, conta_destino_id: null, recorrencia_id: null, ocorrencia: null, pulado: false, tag_ids: [] },
+      { id: id(), data: '2026-01-03', tipo: 'diario', valor: 25, descricao: 'pão', cartao_id: null, conta_id: null, conta_destino_id: null, recorrencia_id: null, ocorrencia: null, pulado: false, tag_ids: [] },
     ];
     const r = resumoDiario(d, '2026-01-01', '2026-01-04', '2026-01-01');
     expect(r.map((x) => x.saldo)).toEqual([1000, 990, 965, 955]);
@@ -36,11 +36,11 @@ describe('motor', () => {
 
   it('ocorrência substituída e ocorrência pulada', () => {
     const d = base();
-    const rec = { id: 'r', tipo: 'saida' as const, descricao: 'aluguel', valor: 100, frequencia: 'mensal' as const, inicio: '2026-01-10', ocorrencias: null, fim: null, cartao_id: null, tag_ids: [] };
+    const rec = { id: 'r', tipo: 'saida' as const, descricao: 'aluguel', valor: 100, frequencia: 'mensal' as const, inicio: '2026-01-10', ocorrencias: null, fim: null, cartao_id: null, conta_id: null, conta_destino_id: null, tag_ids: [] };
     d.recorrencias = [rec];
     d.lancamentos = [
-      { id: 'a', data: '2026-02-12', tipo: 'saida', valor: 150, descricao: 'aluguel', cartao_id: null, recorrencia_id: 'r', ocorrencia: '2026-02-10', pulado: false, tag_ids: [] },
-      { id: 'b', data: '2026-03-10', tipo: 'saida', valor: 100, descricao: 'aluguel', cartao_id: null, recorrencia_id: 'r', ocorrencia: '2026-03-10', pulado: true, tag_ids: [] },
+      { id: 'a', data: '2026-02-12', tipo: 'saida', valor: 150, descricao: 'aluguel', cartao_id: null, conta_id: null, conta_destino_id: null, recorrencia_id: 'r', ocorrencia: '2026-02-10', pulado: false, tag_ids: [] },
+      { id: 'b', data: '2026-03-10', tipo: 'saida', valor: 100, descricao: 'aluguel', cartao_id: null, conta_id: null, conta_destino_id: null, recorrencia_id: 'r', ocorrencia: '2026-03-10', pulado: true, tag_ids: [] },
     ];
     const m = movimentos(d, '2026-01-01', '2026-04-30');
     expect(m.map((x) => [x.data, x.valor, x.posicao])).toEqual([
@@ -53,7 +53,7 @@ describe('motor', () => {
   it('performance desconta economias; sobra não', () => {
     const d = base();
     const l = (data: string, tipo: 'entrada' | 'saida' | 'economia' | 'cartao', valor: number) => ({
-      id: id(), data, tipo, valor, descricao: '', cartao_id: null, recorrencia_id: null, ocorrencia: null, pulado: false,
+      id: id(), data, tipo, valor, descricao: '', cartao_id: null, conta_id: null, conta_destino_id: null, recorrencia_id: null, ocorrencia: null, pulado: false,
       tag_ids: [],
     });
     d.lancamentos = [l('2026-03-01', 'entrada', 1000), l('2026-03-02', 'saida', 300), l('2026-03-03', 'economia', 200), l('2026-03-04', 'cartao', 100)];
@@ -69,7 +69,7 @@ describe('motor', () => {
     const viagem = { id: 'viagem', nome: 'viagem', cor: 'azul' as const, conta_saldo: false, conta_performance: true, conta_economizado: true, conta_custo_vida: false, conta_diario_medio: true };
     d.tags = [viagem];
     const l = (data: string, tipo: 'entrada' | 'saida', valor: number, tag_ids: string[] = []) => ({
-      id: id(), data, tipo, valor, descricao: '', cartao_id: null, recorrencia_id: null, ocorrencia: null, pulado: false, tag_ids,
+      id: id(), data, tipo, valor, descricao: '', cartao_id: null, conta_id: null, conta_destino_id: null, recorrencia_id: null, ocorrencia: null, pulado: false, tag_ids,
     });
     d.lancamentos = [l('2026-05-01', 'entrada', 1000), l('2026-05-02', 'saida', 300, ['viagem']), l('2026-05-03', 'saida', 100)];
     const r = resumoDiario(d, '2026-05-01', '2026-05-03', '2026-05-31');
@@ -84,9 +84,48 @@ describe('motor', () => {
     expect(porTag.movimentos).toHaveLength(1);
   });
 
+  it('contas: saldo por conta, cartão sai da conta que paga a fatura, transferência não muda o total', () => {
+    const d = base();
+    d.contas = [
+      { id: 'vr', nome: 'VR', ordem: 1 },
+      { id: 'nu', nome: 'Nubank', ordem: 0 },
+    ];
+    d.cartoes = [{ id: 'c', nome: 'cartão', dia_fechamento: 1, dia_vencimento: 10, conta_id: 'vr' }];
+    d.previsao = [{ id: id(), descricao: 'comida', valor: 300 }];
+    const l = (data: string, tipo: 'entrada' | 'diario' | 'cartao' | 'transferencia', valor: number, conta_id: string | null, extra: object = {}) => ({
+      id: id(), data, tipo, valor, descricao: '', cartao_id: null, conta_id, conta_destino_id: null, recorrencia_id: null, ocorrencia: null, pulado: false, tag_ids: [], ...extra,
+    });
+    d.lancamentos = [
+      l('2026-01-01', 'entrada', 1000, null), // sem conta: principal (Nubank)
+      l('2026-01-01', 'entrada', 500, 'vr'),
+      l('2026-01-02', 'diario', 40, 'vr'),
+      l('2026-01-02', 'cartao', 100, null, { cartao_id: 'c' }), // cartão pago pelo VR
+      l('2026-01-03', 'transferencia', 200, 'nu', { conta_destino_id: 'vr' }),
+      l('2026-01-03', 'diario', 0, 'sumiu'), // conta apagada cai na principal
+    ];
+    const r = resumoDiario(d, '2026-01-01', '2026-01-04', '2026-01-03');
+    expect(r.map((x) => x.saldo)).toEqual([1500, 1360, 1360, 1350]);
+    expect(r.map((x) => x.porConta)).toEqual([
+      { nu: 1000, vr: 500 },
+      { nu: 1000, vr: 360 },
+      { nu: 800, vr: 560 },
+      { nu: 790, vr: 560 }, // a previsão diária sai da principal
+    ]);
+    expect(r[2].entradas + r[2].saidas + r[2].diarios + r[2].cartao).toBe(0); // transferência fora das colunas
+    const t = totaisMes(d, '2026-01-01', '2026-01-03');
+    expect(t.entradas).toBe(1500);
+    expect(t.custoDeVida).toBe(140);
+  });
+
+  it('sem contas cadastradas, porConta fica vazio', () => {
+    const d = base();
+    d.lancamentos = [{ id: id(), data: '2026-01-01', tipo: 'entrada', valor: 10, descricao: '', cartao_id: null, conta_id: null, conta_destino_id: null, recorrencia_id: null, ocorrencia: null, pulado: false, tag_ids: [] }];
+    expect(resumoDiario(d, '2026-01-01', '2026-01-01', '2026-01-01')[0].porConta).toEqual({});
+  });
+
   it('série com fim para no dia do fim', () => {
     const d = base();
-    d.recorrencias = [{ id: 'r', tipo: 'entrada', descricao: 'x', valor: 1, frequencia: 'semanal', inicio: '2026-01-01', ocorrencias: null, fim: '2026-01-20', cartao_id: null, tag_ids: [] }];
+    d.recorrencias = [{ id: 'r', tipo: 'entrada', descricao: 'x', valor: 1, frequencia: 'semanal', inicio: '2026-01-01', ocorrencias: null, fim: '2026-01-20', cartao_id: null, conta_id: null, conta_destino_id: null, tag_ids: [] }];
     expect(movimentos(d, '2026-01-01', '2026-12-31').map((x) => x.data)).toEqual(['2026-01-01', '2026-01-08', '2026-01-15']);
   });
 });
