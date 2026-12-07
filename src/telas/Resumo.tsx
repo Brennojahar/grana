@@ -388,7 +388,7 @@ function Categorias({ cats, modo, previsaoDiario, visao }: { cats: ReturnType<ty
                 {c.itens.map((m) => (
                   <button key={m.chave} onClick={() => editarMov(m)}>
                     <span>
-                      {m.descricao || 'sem descrição'} <small>· {diaCurto(m.compra ?? m.data)}{m.data > hoje ? ' previsto' : ''}</small>
+                      {m.descricao || 'sem descrição'} <small>· {diaCurto(m.compra ?? m.data)}{(m.compra ?? m.data) > hoje ? ' previsto' : m.compra ? ` · fatura ${diaCurto(m.data)}` : ''}</small>
                     </span>
                     <span>{moeda(m.valor)}</span>
                   </button>
@@ -418,7 +418,7 @@ function Categorias({ cats, modo, previsaoDiario, visao }: { cats: ReturnType<ty
       <div className="linha-caixa rs-total-cat">
         <span className="desc">
           <span className="forte">total em gastos</span>
-          <small>sem dívidas e economias (elas têm seção própria)</small>
+          <small>pelo dia da compra; sem dívidas e economias (elas têm seção própria)</small>
         </span>
         <span className="rs-valor">
           <b>{moeda(total)}</b>

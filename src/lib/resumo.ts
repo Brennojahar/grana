@@ -98,8 +98,19 @@ export interface GastoCategoria {
   itens: Movimento[];
 }
 
+/** Dia em que o gasto foi feito: a compra no cartão conta no dia da compra, não no vencimento da fatura. */
+const diaDoGasto = (m: Movimento): Dia => m.compra ?? m.data;
+
+/** Gastos feitos em [de, ate], pelo dia da compra (a fatura pode vencer até ~2 meses depois). */
+function gastosFeitosEm(dados: Dados, de: Dia, ate: Dia): Movimento[] {
+  return movimentos(dados, de, somarDias(ate, 75)).filter((m) => {
+    const d = diaDoGasto(m);
+    return d >= de && d <= ate;
+  });
+}
+
 /**
- * Gastos (saída, diário, cartão) por categoria no período, do maior para o menor.
+ * Gastos (saída, diário, cartão) por categoria no período, do maior para o menor, pelo mês da compra.
  * Categorias de dívida ficam de fora: elas aparecem na lista de dívidas.
  */
 export function gastosPorCategoria(dados: Dados, de: Dia, ate: Dia, hoje: Dia, meses: number, deAnterior: Dia, ateAnterior: Dia): GastoCategoria[] {
@@ -116,21 +127,21 @@ export function gastosPorCategoria(dados: Dados, de: Dia, ate: Dia, hoje: Dia, m
     return g;
   };
   const entra = (m: Movimento) => GASTOS.has(m.tipo) && !(m.categoria_id && cats.get(m.categoria_id)?.divida);
-  for (const m of movimentos(dados, de, ate)) {
+  for (const m of gastosFeitosEm(dados, de, ate)) {
     if (!entra(m)) continue;
     const g = grupo(m.categoria_id);
     g.previsto = real(cent(g.previsto) + cent(m.valor));
-    if (m.data <= hoje) g.ate_hoje = real(cent(g.ate_hoje) + cent(m.valor));
+    if (diaDoGasto(m) <= hoje) g.ate_hoje = real(cent(g.ate_hoje) + cent(m.valor));
     g.itens.push(m);
   }
-  for (const m of movimentos(dados, deAnterior, ateAnterior)) {
+  // Categoria com meta aparece mesmo sem gasto, para mostrar a meta.
+  for (const c of dados.categorias) if (!c.divida && c.meta != null) grupo(c.id);
+  for (const m of gastosFeitosEm(dados, deAnterior, ateAnterior)) {
     if (!entra(m)) continue;
     const k = m.categoria_id && cats.has(m.categoria_id) ? m.categoria_id : '';
     const g = grupos.get(k);
     if (g) g.anterior = real(cent(g.anterior) + cent(m.valor));
   }
-  // Categoria com meta aparece mesmo sem gasto, para mostrar a meta.
-  for (const c of dados.categorias) if (!c.divida && c.meta != null) grupo(c.id);
   return [...grupos.values()].sort((a, b) => b.previsto - a.previsto || (a.categoria?.ordem ?? 999) - (b.categoria?.ordem ?? 999));
 }
 

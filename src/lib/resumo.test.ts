@@ -67,6 +67,18 @@ describe('resumo', () => {
     expect(dv[0]).toMatchObject({ descricao: 'consignado', parcela: 200, faltam: 2, totalFalta: 400, proxima: '2027-01-07', ultima: '2027-02-07', unica: false });
   });
 
+  it('categoria conta a compra no cartão no mês da compra, não no da fatura', () => {
+    const c = base();
+    c.cartoes = [{ id: 'k', nome: 'k', dia_fechamento: 4, dia_vencimento: 11, conta_id: null, limite: null }];
+    c.lancamentos = [l('2026-12-06', 'cartao', 70, { cartao_id: 'k', categoria_id: 'mer' })]; // vence 11/01
+    const dez = gastosPorCategoria(c, '2026-12-01', '2026-12-31', '2026-12-10', 1, '2026-11-01', '2026-11-30');
+    expect(dez.find((x) => x.categoria?.id === 'mer')).toMatchObject({ ate_hoje: 70, previsto: 70 });
+    const jan = gastosPorCategoria(c, '2027-01-01', '2027-01-31', '2026-12-10', 1, '2026-12-01', '2026-12-31');
+    expect(jan.find((x) => x.categoria?.id === 'mer')).toMatchObject({ previsto: 0, anterior: 70 });
+    // O saldo continua pela fatura: em dezembro o gasto não sai da conta.
+    expect(numerosPeriodo(c, '2026-12-01', '2026-12-31', '2026-12-10', 'real').gastos).toBe(0);
+  });
+
   it('reserva soma as economias até o dia', () => {
     expect(reservaAte(d, hoje)).toBe(0);
     expect(reservaAte(d, '2026-12-31')).toBe(100);
