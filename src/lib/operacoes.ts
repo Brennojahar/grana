@@ -15,6 +15,7 @@ export interface Campos {
   valor: number;
   descricao: string;
   cartao_id: string | null;
+  categoria_id: string | null;
   conta_id: string | null;
   conta_destino_id: string | null;
   tag_ids: string[];
@@ -47,6 +48,7 @@ export function criar(campos: Campos, repetir: Repeticao | null): Mudanca {
     ocorrencias: vezes,
     fim: null,
     cartao_id: campos.cartao_id,
+    categoria_id: campos.categoria_id,
     conta_id: campos.conta_id,
     conta_destino_id: campos.conta_destino_id,
     tag_ids: campos.tag_ids,
@@ -87,6 +89,7 @@ export function editar(dados: Dados, mov: Movimento, campos: Campos, escopo: Esc
       valor: campos.valor,
       descricao: campos.descricao,
       cartao_id: campos.cartao_id,
+      categoria_id: campos.categoria_id,
       conta_id: campos.conta_id,
       conta_destino_id: campos.conta_destino_id,
       tag_ids: campos.tag_ids,
@@ -104,6 +107,7 @@ export function editar(dados: Dados, mov: Movimento, campos: Campos, escopo: Esc
     valor: campos.valor,
     descricao: campos.descricao,
     cartao_id: campos.cartao_id,
+    categoria_id: campos.categoria_id,
     conta_id: campos.conta_id,
     conta_destino_id: campos.conta_destino_id,
     tag_ids: campos.tag_ids,
@@ -131,6 +135,7 @@ export function apagar(dados: Dados, mov: Movimento, escopo: Escopo): Mudanca {
       valor: mov.valor,
       descricao: mov.descricao,
       cartao_id: mov.cartao_id,
+      categoria_id: mov.categoria_id,
       conta_id: mov.conta_id,
       conta_destino_id: mov.conta_destino_id,
       recorrencia_id: rec.id,
@@ -154,7 +159,7 @@ export function apagar(dados: Dados, mov: Movimento, escopo: Escopo): Mudanca {
 /** Aplica uma mudança nos dados em memória (o armazém recebe a mesma mudança em paralelo). */
 export function aplicar(dados: Dados, m: Mudanca): Dados {
   const out: Dados = { ...dados };
-  const chave = { lancamentos: 'lancamentos', recorrencias: 'recorrencias', previsao_itens: 'previsao', cartoes: 'cartoes', contas: 'contas', tags: 'tags' } as const;
+  const chave = { lancamentos: 'lancamentos', recorrencias: 'recorrencias', previsao_itens: 'previsao', cartoes: 'cartoes', contas: 'contas', categorias: 'categorias', tags: 'tags' } as const;
   for (const t of Object.keys(chave) as Tabela[]) {
     const k = chave[t];
     let lista = out[k] as { id: string }[];
@@ -162,6 +167,12 @@ export function aplicar(dados: Dados, m: Mudanca): Dados {
     if (fora.size) {
       lista = lista.filter((l) => !fora.has(l.id));
       if (t === 'recorrencias') out.lancamentos = out.lancamentos.filter((l) => !l.recorrencia_id || !fora.has(l.recorrencia_id));
+      if (t === 'categorias') {
+        // Apagar a categoria deixa os gastos sem categoria (o banco faz o mesmo com on delete set null).
+        const sem = <T extends { categoria_id: string | null }>(x: T) => (x.categoria_id && fora.has(x.categoria_id) ? { ...x, categoria_id: null } : x);
+        out.lancamentos = out.lancamentos.map(sem);
+        out.recorrencias = out.recorrencias.map(sem);
+      }
       if (t === 'tags') {
         // Apagar a tag só tira a etiqueta das movimentações (o banco faz o mesmo por gatilho).
         const tira = (ids: string[]) => ids.filter((x) => !fora.has(x));

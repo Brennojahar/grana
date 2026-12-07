@@ -9,6 +9,7 @@ import type { Dia, Frequencia, Movimento, TipoMov } from '../lib/tipos';
 import {
   IconeCalendario,
   IconeCartao,
+  IconeCategoria,
   IconeChevronBaixo,
   IconeConta,
   IconeDinheiro,
@@ -63,6 +64,8 @@ export function FormLancamento(props: Props) {
   // Compra no cartão: edita o dia da compra (o movimento aparece no vencimento da fatura).
   const [data, setData] = useState<Dia>(mov?.compra ?? mov?.data ?? ('novo' in props ? props.novo.data : ''));
   const [cartao, setCartao] = useState<string>(mov?.cartao_id ?? dados.cartoes[0]?.id ?? '');
+  const [categoria, setCategoria] = useState<string>(mov?.categoria_id ?? '');
+  const categorias = [...dados.categorias].sort((a, b) => a.ordem - b.ordem || a.nome.localeCompare(b.nome));
   const [freq, setFreq] = useState<Frequencia | ''>('');
   const [vezes, setVezes] = useState('');
   const [semFim, setSemFim] = useState(true);
@@ -105,6 +108,8 @@ export function FormLancamento(props: Props) {
       valor: numeroValor,
       descricao: descricao.trim(),
       cartao_id: tipo === 'cartao' ? cartao || null : null,
+      // Categoria só nos gastos; entrada, economia e transferência ficam sem.
+      categoria_id: ['saida', 'diario', 'cartao'].includes(tipo) ? categoria || null : null,
       // No cartão, a conta vem do cartão (quem paga a fatura); nas outras, a escolhida aqui.
       conta_id: tipo === 'cartao' ? null : conta || null,
       conta_destino_id: transf ? destino || null : null,
@@ -180,6 +185,23 @@ export function FormLancamento(props: Props) {
               style={{ position: 'absolute', inset: 0, opacity: 0, height: '100%', cursor: 'pointer' }}
             />
           </label>
+
+          {categorias.length > 0 && ['saida', 'diario', 'cartao'].includes(tipo) && (
+            <label className="linha-form">
+              <IconeCategoria cor={categorias.find((c) => c.id === categoria)?.cor} />
+              <span>{categorias.find((c) => c.id === categoria)?.nome ?? 'sem categoria'}</span>
+              <span className="direita" />
+              <IconeChevronBaixo />
+              <select className="cobre" value={categoria} onChange={(e) => setCategoria(e.target.value)} aria-label="Categoria">
+                <option value="">sem categoria</option>
+                {categorias.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nome}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
 
           {contas.length > 0 && tipo !== 'cartao' && (
             <label className="linha-form">

@@ -72,6 +72,22 @@ export const IconeTotais = () => (
   </Svg>
 );
 
+export const IconeResumo = () => (
+  <Svg>
+    <rect x="3" y="3" width="6" height="8" rx="1.6" {...traco} />
+    <rect x="11" y="3" width="6" height="4.5" rx="1.6" {...traco} />
+    <rect x="11" y="10" width="6" height="7" rx="1.6" {...traco} />
+    <rect x="3" y="13.5" width="6" height="3.5" rx="1.6" {...traco} />
+  </Svg>
+);
+
+/** Categoria: bolinha com a cor dela (ou cinza tracejado quando não tem). */
+export const IconeCategoria = ({ cor, tamanho = 20 }: { cor?: string | null; tamanho?: number }) => (
+  <Svg tamanho={tamanho}>
+    {cor ? <circle cx="10" cy="10" r="6" fill={cor} /> : <circle cx="10" cy="10" r="6" fill="none" stroke="currentColor" strokeWidth={1.6} strokeDasharray="2.4 2.2" />}
+  </Svg>
+);
+
 export const IconeTags = () => (
   <Svg>
     <path d="M3 5.5v4.2a1.5 1.5 0 0 0 .44 1.06l5.8 5.8a1.5 1.5 0 0 0 2.12 0l4.2-4.2a1.5 1.5 0 0 0 0-2.12l-5.8-5.8A1.5 1.5 0 0 0 8.7 4H4.5A1.5 1.5 0 0 0 3 5.5z" {...traco} />

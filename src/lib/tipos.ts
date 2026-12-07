@@ -14,6 +14,8 @@ export interface Lancamento {
   valor: number;
   descricao: string;
   cartao_id: string | null;
+  /** Categoria do gasto (uma só). null = sem categoria. */
+  categoria_id: string | null;
   /** Conta de onde sai (ou para onde entra). null = conta principal. */
   conta_id: string | null;
   /** Só na transferência: conta que recebe. */
@@ -39,6 +41,7 @@ export interface Recorrencia {
   /** Último dia em que ainda vale (usado ao encerrar "desta em diante"). */
   fim: Dia | null;
   cartao_id: string | null;
+  categoria_id: string | null;
   conta_id: string | null;
   conta_destino_id: string | null;
   tag_ids: string[];
@@ -88,6 +91,23 @@ export interface Conta {
 export interface Perfil {
   nome: string;
   divisor_dias: number;
+  /** Meta de economia em % do que entra (ex.: 10). null = sem meta. */
+  meta_economia?: number | null;
+  /** Meta de quanto juntar na reserva (soma das economias). null = sem meta. */
+  meta_reserva?: number | null;
+}
+
+/** Para onde vai o gasto (mercado, casa...). Cada gasto tem no máximo uma. */
+export interface Categoria {
+  id: string;
+  nome: string;
+  /** Cor em hexadecimal, só para o gráfico. */
+  cor: string;
+  /** Meta de gasto por mês. null = sem meta. */
+  meta: number | null;
+  /** Categoria de dívidas: fica fora do gráfico de gastos e alimenta a lista de dívidas. */
+  divida: boolean;
+  ordem: number;
 }
 
 /** Uma ocorrência concreta num dia, seja avulsa ou vinda de uma recorrência. */
@@ -98,6 +118,7 @@ export interface Movimento {
   valor: number;
   descricao: string;
   cartao_id: string | null;
+  categoria_id: string | null;
   conta_id: string | null;
   conta_destino_id: string | null;
   lancamento_id: string | null;
@@ -132,6 +153,7 @@ export interface Dados {
   previsao: ItemPrevisao[];
   cartoes: Cartao[];
   contas: Conta[];
+  categorias: Categoria[];
   checkins: Dia[];
   tags: Tag[];
 }

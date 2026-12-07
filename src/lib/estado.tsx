@@ -1,6 +1,6 @@
 import type { Session } from '@supabase/supabase-js';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { armazemLocal, armazemNuvem, vazio, type Armazem, type Linhas, type Tabela } from './armazem';
+import { armazemLocal, armazemNuvem, ORDEM_GRAVACAO, vazio, type Armazem, type Linhas, type Tabela } from './armazem';
 import { hojeLocal } from './datas';
 import { aplicar, type Mudanca } from './operacoes';
 import { supabase } from './supabase';
@@ -117,7 +117,7 @@ export function ProvedorGrana({ children }: { children: ReactNode }) {
       comArmazem(
         (d) => aplicar(d, m),
         async (a) => {
-          const ordem: Tabela[] = ['tags', 'contas', 'cartoes', 'previsao_itens', 'recorrencias', 'lancamentos'];
+          const ordem: Tabela[] = ORDEM_GRAVACAO;
           for (const t of ordem) {
             const linhas = m.salvar[t];
             if (linhas?.length) await a.salvar(t, linhas as Linhas[typeof t][]);

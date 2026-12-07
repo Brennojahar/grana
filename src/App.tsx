@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { BrowserRouter, Link, NavLink, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { ProvedorFolhas, useFolhas } from './componentes/Folhas';
-import { IconeAdicionar, IconeHoje, IconeHorizonte, IconeMenu, IconeRecolher, IconeSaldos, IconeTags, IconeTotais } from './componentes/Icones';
+import { IconeAdicionar, IconeHoje, IconeHorizonte, IconeMenu, IconeRecolher, IconeResumo, IconeSaldos, IconeTags, IconeTotais } from './componentes/Icones';
 import { Marca } from './componentes/Marca';
 import { partes } from './lib/datas';
 import { ProvedorGrana, useGrana } from './lib/estado';
 import { Entrar } from './telas/Entrar';
 import { Horizonte } from './telas/Horizonte';
-import { Ajuda, Cartoes, Configuracoes, Contas, Menu, Perfil, PrevisaoDiario, Repeticoes } from './telas/Menu';
+import { Ajuda, Cartoes, Categorias, Configuracoes, Contas, Menu, Perfil, PrevisaoDiario, Repeticoes } from './telas/Menu';
+import { Resumo } from './telas/Resumo';
 import { Movimentacoes } from './telas/Movimentacoes';
 import { TagDetalhe, Tags } from './telas/Tags';
 import { EVENTO_IR_PRA_HOJE, Saldos } from './telas/Saldos';
@@ -34,6 +35,7 @@ function Portao() {
           <Route path="horizonte" element={<Horizonte />} />
           <Route path="totais" element={<Totais />} />
           <Route path="totais/:metrica" element={<TotaisMetrica />} />
+          <Route path="resumo" element={<Resumo />} />
           <Route path="movimentacoes" element={<Movimentacoes />} />
           <Route path="tags" element={<Tags />} />
           <Route path="tags/:id" element={<TagDetalhe />} />
@@ -42,6 +44,7 @@ function Portao() {
           <Route path="menu/previsao-diario" element={<PrevisaoDiario />} />
           <Route path="menu/cartoes" element={<Cartoes />} />
           <Route path="menu/contas" element={<Contas />} />
+          <Route path="menu/categorias" element={<Categorias />} />
           <Route path="menu/repeticoes" element={<Repeticoes />} />
           <Route path="menu/configuracoes" element={<Configuracoes />} />
           <Route path="menu/ajuda" element={<Ajuda />} />
@@ -100,6 +103,10 @@ function Casca() {
           <IconeTotais />
           <span>totais</span>
         </NavLink>
+        <NavLink to="/resumo" className="item-nav">
+          <IconeResumo />
+          <span>resumo</span>
+        </NavLink>
         <NavLink to="/tags" className="item-nav">
           <IconeTags />
           <span>tags</span>
@@ -149,6 +156,10 @@ function Casca() {
         <NavLink to="/totais">
           <IconeTotais />
           totais
+        </NavLink>
+        <NavLink to="/resumo">
+          <IconeResumo />
+          resumo
         </NavLink>
         <button className="botao-lancar" onClick={() => abrirAdicionar(null)} aria-label="Adicionar">
           <svg viewBox="0 0 20 20" width={22} height={22} aria-hidden="true">

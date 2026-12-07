@@ -6,6 +6,7 @@ import {
   IconeBaixar,
   IconeCartao,
   IconeCartaoMais,
+  IconeCategoria,
   IconeConta,
   IconeContaMais,
   IconeCheck,
@@ -35,7 +36,7 @@ import { lerValor, moeda, valorParaCampo } from '../lib/formato';
 import { ehArquivoExportado, paraDados } from '../lib/importar';
 import { contasOrdenadas, creditoCartoes, previsaoDiaria, resumoDiario, totalPrevisaoMensal } from '../lib/motor';
 import { rotulo } from '../lib/rotulos';
-import type { Cartao, Conta, Dados, ItemPrevisao, Recorrencia } from '../lib/tipos';
+import type { Cartao, Categoria, Conta, Dados, ItemPrevisao, Recorrencia } from '../lib/tipos';
 
 /* ---------- peças comuns ---------- */
 
@@ -132,6 +133,9 @@ export function Menu() {
           </LinhaMenu>
           <LinhaMenu para="/menu/cartoes" icone={<IconeCartao />}>
             cartões de crédito
+          </LinhaMenu>
+          <LinhaMenu para="/menu/categorias" icone={<IconeCategoria cor="var(--laranja)" />}>
+            categorias e metas
           </LinhaMenu>
           <LinhaMenu para="/menu/repeticoes" icone={<IconeRepetir />}>
             repetições
@@ -372,6 +376,146 @@ function LimiteCartao({ k }: { k: ReturnType<typeof creditoCartoes> extends Map<
         </small>
       ))}
     </>
+  );
+}
+
+/* ---------- categorias e metas ---------- */
+
+export const CORES_CATEGORIA = ['#3b82f6', '#84cc16', '#ec4899', '#f59e0b', '#14b8a6', '#a78bfa', '#f472b6', '#7c3aed', '#ef4444', '#22c55e', '#eab308', '#91949a'];
+
+export function Categorias() {
+  const { dados, mudar, salvarPerfil } = useGrana();
+  const [editando, setEditando] = useState<Categoria | 'nova' | null>(null);
+  const lista = [...dados.categorias].sort((a, b) => a.ordem - b.ordem || a.nome.localeCompare(b.nome));
+  const [eco, setEco] = useState(dados.perfil.meta_economia != null ? String(dados.perfil.meta_economia).replace('.', ',') : '');
+  const [reserva, setReserva] = useState(dados.perfil.meta_reserva != null ? valorParaCampo(dados.perfil.meta_reserva) : '');
+  const salvarMetas = () => {
+    const e = eco.trim() ? lerValor(eco) : null;
+    const r = reserva.trim() ? lerValor(reserva) : null;
+    salvarPerfil({
+      ...dados.perfil,
+      meta_economia: e != null && Number.isFinite(e) ? Math.max(0, Math.min(100, e)) : null,
+      meta_reserva: r != null && Number.isFinite(r) ? Math.max(0, r) : null,
+    });
+  };
+  return (
+    <>
+      <BarraTitulo titulo="categorias e metas" voltar="/menu" />
+      <div className="pagina estreita">
+        <p className="meta" style={{ marginTop: 0 }}>
+          Cada gasto pode ter uma categoria. A meta é quanto você quer gastar por mês nela. Categoria marcada como dívida sai do gráfico de gastos e entra na lista de dívidas do resumo.
+        </p>
+        <div className="rotulo">
+          categorias
+          <button onClick={() => setEditando('nova')} aria-label="Adicionar categoria">
+            <IconeMais />
+          </button>
+        </div>
+        <div className="caixa">
+          {lista.map((c) => (
+            <button className="linha-caixa" key={c.id} onClick={() => setEditando(c)}>
+              <IconeCategoria cor={c.cor} />
+              <span className="desc">
+                <span className="forte">{c.nome}</span>
+                <small>{c.divida ? 'dívida' : c.meta != null ? `meta ${moeda(c.meta)} por mês` : 'sem meta'}</small>
+              </span>
+              <IconeKebab />
+            </button>
+          ))}
+          {lista.length === 0 && <p className="meta" style={{ padding: 16, margin: 0 }}>Nenhuma categoria ainda.</p>}
+        </div>
+
+        <div className="rotulo" style={{ marginTop: 28 }}>
+          metas gerais
+        </div>
+        <div className="caixa">
+          <label className="linha-caixa">
+            <span className="desc">
+              <span className="forte">guardar por mês</span>
+              <small>% do que entra que vai para economias</small>
+            </span>
+            <input inputMode="decimal" value={eco} onChange={(e) => setEco(e.target.value)} onBlur={salvarMetas} placeholder="10" style={{ width: 64, textAlign: 'right' }} aria-label="Meta de economia em porcentagem" />
+            <span>%</span>
+          </label>
+          <label className="linha-caixa">
+            <span className="desc">
+              <span className="forte">reserva de emergência</span>
+              <small>quanto juntar no total</small>
+            </span>
+            <span>R$</span>
+            <input inputMode="decimal" value={reserva} onChange={(e) => setReserva(e.target.value)} onBlur={salvarMetas} placeholder="0,00" style={{ width: 110, textAlign: 'right' }} aria-label="Meta da reserva" />
+          </label>
+        </div>
+      </div>
+      {editando && (
+        <ModalCategoria
+          categoria={editando === 'nova' ? null : editando}
+          proximaOrdem={lista.length}
+          onFechar={() => setEditando(null)}
+          onSalvar={(c) => mudar({ salvar: { categorias: [c] }, apagar: {} })}
+          onApagar={(id) => mudar({ salvar: {}, apagar: { categorias: [id] } })}
+        />
+      )}
+    </>
+  );
+}
+
+function ModalCategoria({ categoria, proximaOrdem, onFechar, onSalvar, onApagar }: { categoria: Categoria | null; proximaOrdem: number; onFechar(): void; onSalvar(c: Categoria): void; onApagar(id: string): void }) {
+  const [nome, setNome] = useState(categoria?.nome ?? '');
+  const [cor, setCor] = useState(categoria?.cor ?? CORES_CATEGORIA[proximaOrdem % CORES_CATEGORIA.length]);
+  const [meta, setMeta] = useState(categoria?.meta != null ? valorParaCampo(categoria.meta) : '');
+  const [divida, setDivida] = useState(categoria?.divida ?? false);
+  const numeroMeta = meta.trim() ? lerValor(meta) : null;
+  const ok = !!nome.trim() && (numeroMeta == null || (Number.isFinite(numeroMeta) && numeroMeta >= 0));
+  const salvar = () => {
+    if (!ok) return;
+    onSalvar({ id: categoria?.id ?? crypto.randomUUID(), nome: nome.trim().slice(0, 40), cor, meta: divida ? null : numeroMeta, divida, ordem: categoria?.ordem ?? proximaOrdem });
+    onFechar();
+  };
+  return (
+    <ModalSimples
+      titulo={categoria ? 'editar categoria' : 'nova categoria'}
+      onFechar={onFechar}
+      rodape={
+        <>
+          <button className="botao-acao" style={{ '--cor': cor, color: '#fff' } as React.CSSProperties} disabled={!ok} onClick={salvar}>
+            salvar
+          </button>
+          {categoria && (
+            <BotaoConfirmar
+              rotulo="apagar"
+              onConfirmar={() => {
+                onApagar(categoria.id);
+                onFechar();
+              }}
+            />
+          )}
+        </>
+      }
+    >
+      <label className="linha-form">
+        <IconeCategoria cor={cor} />
+        <input value={nome} onChange={(e) => setNome(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && salvar()} placeholder="nome (ex.: mercado)" autoFocus maxLength={40} aria-label="Nome da categoria" />
+      </label>
+      <div className="cores-categoria" role="radiogroup" aria-label="Cor">
+        {CORES_CATEGORIA.map((c) => (
+          <button key={c} type="button" role="radio" aria-checked={c === cor} aria-label={c} style={{ background: c }} onClick={() => setCor(c)} />
+        ))}
+      </div>
+      {!divida && (
+        <label className="linha-form">
+          <span>meta por mês</span>
+          <span className="direita">R$</span>
+          <input inputMode="decimal" value={meta} onChange={(e) => setMeta(e.target.value)} placeholder="sem meta" style={{ textAlign: 'right', maxWidth: 120 }} aria-label="Meta por mês" />
+        </label>
+      )}
+      <label className="linha-form" style={{ cursor: 'pointer' }}>
+        <span>é dívida (empréstimo, consignado, acordo)</span>
+        <span className="direita" />
+        <input type="checkbox" checked={divida} onChange={(e) => setDivida(e.target.checked)} aria-label="É dívida" />
+      </label>
+      {categoria && <p className="meta">Apagar a categoria não apaga os gastos: eles ficam sem categoria.</p>}
+    </ModalSimples>
   );
 }
 
