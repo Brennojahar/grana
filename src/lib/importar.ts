@@ -22,7 +22,7 @@ export function ehArquivoExportado(x: unknown): x is ArquivoExportado {
 
 /** Converte o arquivo exportado em dados do grana, gerando ids novos. */
 export function paraDados(arq: ArquivoExportado, nome = '', novoId: () => string = () => crypto.randomUUID()): Dados {
-  const cartoes = arq.cartoes.map((c) => ({ id: novoId(), ...c, conta_id: null }));
+  const cartoes = arq.cartoes.map((c) => ({ id: novoId(), ...c, conta_id: null, limite: null }));
   const idCartao = (nomeCartao?: string) => cartoes.find((c) => c.nome === nomeCartao)?.id ?? null;
   return {
     perfil: { nome, divisor_dias: arq.previsao_diaria.divisor_dias },

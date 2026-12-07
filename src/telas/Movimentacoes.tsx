@@ -3,7 +3,7 @@ import { BarraTitulo, mesCurto } from '../componentes/BarraTitulo';
 import { useFolhas } from '../componentes/Folhas';
 import { ChipsTags } from '../componentes/Tags';
 import { IconeChevronBaixo, IconeChevronDir, IconeChevronEsq, IconeFiltro, TipoIcone } from '../componentes/Icones';
-import { diaDaSemana, fimDoMes, inicioDoMes, rotuloDia, somarMeses } from '../lib/datas';
+import { diaCurto, diaDaSemana, fimDoMes, inicioDoMes, rotuloDia, somarMeses } from '../lib/datas';
 import { useGrana } from '../lib/estado';
 import { moeda } from '../lib/formato';
 import { movimentos, nomeContaMov } from '../lib/motor';
@@ -79,6 +79,7 @@ export function Movimentacoes() {
                     <small>
                       {rotulo(mv.tipo).nome}
                       {nomeContaMov(dados, mv) ? ` · ${nomeContaMov(dados, mv)}` : ''}
+                      {mv.compra ? ` · compra em ${diaCurto(mv.compra)}` : ''}
                       {mv.recorrencia_id ? ` · repete${mv.total ? ` · ${mv.posicao}/${mv.total}` : ''}` : ''}
                     </small>
                     <ChipsTags ids={mv.tag_ids} pequeno />

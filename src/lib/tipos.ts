@@ -74,6 +74,8 @@ export interface Cartao {
   dia_vencimento: number;
   /** Conta que paga a fatura: as compras no cartão saem dela. null = conta principal. */
   conta_id: string | null;
+  /** Limite de crédito. null = não cadastrado. */
+  limite: number | null;
 }
 
 /** Onde o dinheiro está: conta corrente, carteira digital, vale. A primeira da ordem é a principal. */
@@ -99,6 +101,8 @@ export interface Movimento {
   conta_id: string | null;
   conta_destino_id: string | null;
   lancamento_id: string | null;
+  /** Compra no cartão: o dia em que foi feita (`data` é o vencimento da fatura). null nos outros. */
+  compra: Dia | null;
   recorrencia_id: string | null;
   ocorrencia: Dia | null;
   /** Posição na série (1 = primeira), quando vem de recorrência. */

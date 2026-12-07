@@ -44,7 +44,7 @@ function normalizar(d: Dados): Dados {
     ...d,
     tags: d.tags ?? [],
     contas: d.contas ?? [],
-    cartoes: (d.cartoes ?? []).map((c) => ({ ...c, conta_id: c.conta_id ?? null })),
+    cartoes: (d.cartoes ?? []).map((c) => ({ ...c, conta_id: c.conta_id ?? null, limite: c.limite ?? null })),
     lancamentos: (d.lancamentos ?? []).map((l) => conta({ ...l, tag_ids: l.tag_ids ?? [] })),
     recorrencias: (d.recorrencias ?? []).map((r) => conta({ ...r, tag_ids: r.tag_ids ?? [] })),
   };
@@ -137,7 +137,7 @@ export function armazemNuvem(sb: SupabaseClient, userId: string): Armazem {
         sb.from('lancamentos').select(CAMPOS.lancamentos).order('data').limit(20000),
         sb.from('recorrencias').select(CAMPOS.recorrencias).order('inicio'),
         sb.from('previsao_itens').select(CAMPOS.previsao_itens).order('criado_em'),
-        sb.from('cartoes').select(CAMPOS.cartoes).order('nome'),
+        sb.from('cartoes').select('*').order('nome'),
         sb.from('checkins').select('dia'),
         sb.from('tags').select(CAMPOS.tags).order('nome'),
         sb.from('contas').select(CAMPOS.contas).order('ordem'),
@@ -148,7 +148,15 @@ export function armazemNuvem(sb: SupabaseClient, userId: string): Armazem {
         lancamentos: ((lanc.data ?? []) as unknown as Lancamento[]).map(numero),
         recorrencias: ((rec.data ?? []) as unknown as Recorrencia[]).map(numero),
         previsao: ((prev.data ?? []) as unknown as ItemPrevisao[]).map(numero),
-        cartoes: (cart.data ?? []) as unknown as Cartao[],
+        // '*' para o app seguir abrindo antes de a coluna `limite` existir no banco.
+        cartoes: ((cart.data ?? []) as unknown as Cartao[]).map(({ id, nome, dia_fechamento, dia_vencimento, conta_id, limite }) => ({
+          id,
+          nome,
+          dia_fechamento,
+          dia_vencimento,
+          conta_id: conta_id ?? null,
+          limite: limite == null ? null : Number(limite),
+        })),
         checkins: ((chk.data ?? []) as { dia: string }[]).map((c) => c.dia),
         tags: (tags.data ?? []) as unknown as Tag[],
         contas: (contas.data ?? []) as unknown as Conta[],
@@ -156,7 +164,9 @@ export function armazemNuvem(sb: SupabaseClient, userId: string): Armazem {
     },
     async salvar(tabela, linhas) {
       if (linhas.length === 0) return;
-      const { error } = await sb.from(tabela).upsert(linhas.map((l) => ({ ...l, user_id: userId })));
+      // Cartão sem limite não manda a coluna: funciona antes e depois da migração que a cria.
+      const tirarLimite = (l: object) => (tabela === 'cartoes' && (l as Cartao).limite == null ? (({ limite: _, ...resto }) => resto)(l as Cartao) : l);
+      const { error } = await sb.from(tabela).upsert(linhas.map((l) => ({ ...tirarLimite(l), user_id: userId })));
       falhou(error);
     },
     async apagar(tabela, ids) {

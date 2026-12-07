@@ -3,7 +3,7 @@ import { partes } from '../lib/datas';
 import { useGrana } from '../lib/estado';
 import { lerValor, moeda, valorParaCampo } from '../lib/formato';
 import { apagar, criar, editar, type Escopo } from '../lib/operacoes';
-import { contasOrdenadas } from '../lib/motor';
+import { contasOrdenadas, vencimentoDaCompra } from '../lib/motor';
 import { COR_TIPO, rotulo, TIPOS, TRANSFERENCIA } from '../lib/rotulos';
 import type { Dia, Frequencia, Movimento, TipoMov } from '../lib/tipos';
 import {
@@ -60,7 +60,8 @@ export function FormLancamento(props: Props) {
   const nomeConta = (id: string) => contas.find((c) => c.id === id)?.nome ?? (principal ? `${principal.nome} (principal)` : '');
   const [valor, setValor] = useState(mov ? valorParaCampo(mov.valor) : '');
   const [descricao, setDescricao] = useState(mov?.descricao ?? '');
-  const [data, setData] = useState<Dia>(mov?.data ?? ('novo' in props ? props.novo.data : ''));
+  // Compra no cartão: edita o dia da compra (o movimento aparece no vencimento da fatura).
+  const [data, setData] = useState<Dia>(mov?.compra ?? mov?.data ?? ('novo' in props ? props.novo.data : ''));
   const [cartao, setCartao] = useState<string>(mov?.cartao_id ?? dados.cartoes[0]?.id ?? '');
   const [freq, setFreq] = useState<Frequencia | ''>('');
   const [vezes, setVezes] = useState('');
@@ -87,6 +88,7 @@ export function FormLancamento(props: Props) {
     };
   }, []);
 
+  const cartaoEscolhido = dados.cartoes.find((c) => c.id === cartao);
   const numeroValor = lerValor(valor);
   const nVezes = semFim ? null : Math.max(2, Math.min(999, parseInt(vezes, 10) || 0));
   const r = rotulo(tipo);
@@ -166,7 +168,7 @@ export function FormLancamento(props: Props) {
 
           <label className="linha-form">
             <IconeCalendario />
-            <span>data</span>
+            <span>{tipo === 'cartao' ? 'dia da compra' : 'data'}</span>
             <span className="direita">{data ? dataCurta(data) : '—'}</span>
             <IconeChevronBaixo />
             <input
@@ -228,6 +230,11 @@ export function FormLancamento(props: Props) {
                 ))}
               </select>
             </label>
+          )}
+          {tipo === 'cartao' && cartaoEscolhido && data && (
+            <p className="meta" style={{ margin: '0 4px' }}>
+              entra na fatura que vence em {dataCurta(vencimentoDaCompra(data, cartaoEscolhido))}; sai da conta nesse dia.
+            </p>
           )}
 
           {!mov && (

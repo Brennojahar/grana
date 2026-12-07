@@ -1,8 +1,8 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { nomeMes, partes, somarDias } from '../lib/datas';
+import { diaCurto, nomeMes, partes, somarDias } from '../lib/datas';
 import { useGrana } from '../lib/estado';
 import { moeda } from '../lib/formato';
-import { contasOrdenadas, movimentos, nomeContaMov, resumoDiario } from '../lib/motor';
+import { contasOrdenadas, creditoCartoes, movimentos, nomeContaMov, resumoDiario } from '../lib/motor';
 import { rotulo, TIPOS, TRANSFERENCIA } from '../lib/rotulos';
 import type { Dia, Movimento, Tipo, TipoMov } from '../lib/tipos';
 import { FormLancamento } from './FormLancamento';
@@ -130,6 +130,11 @@ function GavetaDia({ dia, filtro, onMudar, onFechar, onEditar, onAdicionar }: Pr
   const movs = filtro ? todos.filter((m) => m.tipo === filtro) : todos;
   const resumo = resumoDiario(dados, dia, dia, hoje)[0];
   const contas = contasOrdenadas(dados);
+  const credito = creditoCartoes(dados, dia);
+  const cartoesComLimite = dados.cartoes.flatMap((c) => {
+    const k = credito.get(c.id);
+    return k && k.disponivel != null ? [[c, k] as const] : [];
+  });
   const feito = dados.checkins.includes(dia);
   const [, m0, dd] = partes(dia);
   const mostrarPrevisao = resumo?.diarioPrevisto && (!filtro || filtro === 'diario');
@@ -191,6 +196,7 @@ function GavetaDia({ dia, filtro, onMudar, onFechar, onEditar, onAdicionar }: Pr
                 <small>
                   {rotulo(mv.tipo).nome}
                   {nomeContaMov(dados, mv) ? ` · ${nomeContaMov(dados, mv)}` : ''}
+                  {mv.compra ? ` · compra em ${diaCurto(mv.compra)}` : ''}
                   {mv.recorrencia_id ? ` · repete${mv.total ? ` · ${mv.posicao}/${mv.total}` : ''}` : ''}
                 </small>
                 <ChipsTags ids={mv.tag_ids} pequeno />
@@ -236,6 +242,16 @@ function GavetaDia({ dia, filtro, onMudar, onFechar, onEditar, onAdicionar }: Pr
                   </div>
                 );
               })}
+            </div>
+          )}
+          {cartoesComLimite.length > 0 && (
+            <div className="saldo-contas" aria-label="Crédito disponível em cada cartão">
+              {cartoesComLimite.map(([c, k]) => (
+                <div key={c.id} className={k.disponivel! < -0.004 ? 'neg' : undefined}>
+                  <span>crédito {c.nome}</span>
+                  <span>{moeda(k.disponivel!)}</span>
+                </div>
+              ))}
             </div>
           )}
           {dia <= hoje && (

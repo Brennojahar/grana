@@ -33,7 +33,7 @@ import { rotuloDia, somarDias } from '../lib/datas';
 import { useGrana } from '../lib/estado';
 import { lerValor, moeda, valorParaCampo } from '../lib/formato';
 import { ehArquivoExportado, paraDados } from '../lib/importar';
-import { contasOrdenadas, previsaoDiaria, resumoDiario, totalPrevisaoMensal } from '../lib/motor';
+import { contasOrdenadas, creditoCartoes, previsaoDiaria, resumoDiario, totalPrevisaoMensal } from '../lib/motor';
 import { rotulo } from '../lib/rotulos';
 import type { Cartao, Conta, Dados, ItemPrevisao, Recorrencia } from '../lib/tipos';
 
@@ -308,12 +308,16 @@ function ModalItemPrevisao({ item, onFechar, onSalvar, onApagar }: { item: ItemP
 /* ---------- cartões ---------- */
 
 export function Cartoes() {
-  const { dados, mudar } = useGrana();
+  const { dados, hoje, mudar } = useGrana();
   const [editando, setEditando] = useState<Cartao | 'novo' | null>(null);
+  const credito = creditoCartoes(dados, hoje);
   return (
     <>
       <BarraTitulo titulo="cartões de crédito" voltar="/menu" />
       <div className="pagina estreita">
+        <p className="meta" style={{ marginTop: 0 }}>
+          A compra no cartão sai da conta no vencimento da fatura, não no dia da compra. Até lá, ela ocupa o limite.
+        </p>
         <div className="rotulo">
           cartões
           <button onClick={() => setEditando('novo')} aria-label="Adicionar cartão">
@@ -327,8 +331,8 @@ export function Cartoes() {
                 <span className="forte" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                   <IconeCartao /> {c.nome}
                 </span>
-                <small style={{ marginTop: 8 }}>dia do fechamento: {c.dia_fechamento}</small>
-                <small>dia do vencimento: {c.dia_vencimento}</small>
+                <small style={{ marginTop: 8 }}>fecha dia {c.dia_fechamento} · vence dia {c.dia_vencimento}</small>
+                <LimiteCartao k={credito.get(c.id)} />
               </span>
               <button className="icone-botao" onClick={() => setEditando(c)} aria-label={`Editar ${c.nome}`}>
                 <IconeKebab />
@@ -346,6 +350,27 @@ export function Cartoes() {
           onApagar={(id) => mudar({ salvar: {}, apagar: { cartoes: [id] } })}
         />
       )}
+    </>
+  );
+}
+
+/** Limite, usado e disponível de hoje, mais as faturas que ainda vão vencer. */
+function LimiteCartao({ k }: { k: ReturnType<typeof creditoCartoes> extends Map<string, infer V> ? V | undefined : never }) {
+  if (!k) return null;
+  return (
+    <>
+      {k.limite != null ? (
+        <small className={k.disponivel != null && k.disponivel < -0.004 ? 'neg' : undefined}>
+          disponível hoje: <b>{moeda(k.disponivel ?? 0)}</b> de {moeda(k.limite)}
+        </small>
+      ) : (
+        <small>sem limite cadastrado · usado hoje: {moeda(k.usado)}</small>
+      )}
+      {k.faturas.map((f) => (
+        <small key={f.vencimento}>
+          fatura de {rotuloDia(f.vencimento)}: {moeda(f.valor)}
+        </small>
+      ))}
     </>
   );
 }
@@ -474,7 +499,9 @@ function ModalCartao({ cartao, onFechar, onSalvar, onApagar }: { cartao: Cartao 
   const [nome, setNome] = useState(cartao?.nome ?? '');
   const [fecha, setFecha] = useState(String(cartao?.dia_fechamento ?? ''));
   const [vence, setVence] = useState(String(cartao?.dia_vencimento ?? ''));
-  const ok = nome.trim() && fecha && vence;
+  const [limite, setLimite] = useState(cartao?.limite != null ? valorParaCampo(cartao.limite) : '');
+  const numeroLimite = limite.trim() ? lerValor(limite) : null;
+  const ok = nome.trim() && fecha && vence && (numeroLimite == null || (Number.isFinite(numeroLimite) && numeroLimite >= 0));
   return (
     <ModalSimples
       titulo={cartao ? 'editar cartão' : 'novo cartão'}
@@ -492,6 +519,7 @@ function ModalCartao({ cartao, onFechar, onSalvar, onApagar }: { cartao: Cartao 
                 dia_fechamento: diaValido(fecha),
                 dia_vencimento: diaValido(vence),
                 conta_id: contaId || null,
+                limite: numeroLimite,
               });
               onFechar();
             }}
@@ -521,6 +549,11 @@ function ModalCartao({ cartao, onFechar, onSalvar, onApagar }: { cartao: Cartao 
       <label className="linha-form">
         <span>dia do vencimento</span>
         <input inputMode="numeric" value={vence} onChange={(e) => setVence(e.target.value.replace(/\D/g, '').slice(0, 2))} placeholder="10" style={{ textAlign: 'right' }} />
+      </label>
+      <label className="linha-form">
+        <span>limite</span>
+        <span className="direita">R$</span>
+        <input inputMode="decimal" value={limite} onChange={(e) => setLimite(e.target.value)} placeholder="0,00" style={{ textAlign: 'right', maxWidth: 120 }} aria-label="Limite do cartão" />
       </label>
       {contas.length > 0 && (
         <label className="linha-form">

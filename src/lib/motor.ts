@@ -1,5 +1,5 @@
 import { cadaDia, diasNoMes, dia, fimDoMes, inicioDoMes, partes, somarDias, somarMeses } from './datas';
-import type { Conta, ContasTag, Dados, Dia, Movimento, Recorrencia, ResumoDia, Tag, Tipo, TipoMov } from './tipos';
+import type { Cartao, Conta, ContasTag, Dados, Dia, Movimento, Recorrencia, ResumoDia, Tag, Tipo, TipoMov } from './tipos';
 
 /** Tudo é somado em centavos inteiros para o saldo não acumular erro de ponto flutuante. */
 const cent = (v: number) => Math.round(v * 100);
@@ -81,8 +81,83 @@ export function ocorrencias(r: Recorrencia, ate: Dia): Dia[] {
   return out;
 }
 
-/** Expande avulsos + recorrências em movimentos concretos dentro de [de, ate]. */
+/**
+ * Dia em que vence a fatura que leva uma compra feita em `compra`.
+ * A compra no próprio dia do fechamento já vai para a fatura seguinte.
+ */
+export function vencimentoDaCompra(compra: Dia, c: Pick<Cartao, 'dia_fechamento' | 'dia_vencimento'>): Dia {
+  const [y, m, d] = partes(compra);
+  const inicio = dia(y, m, 1);
+  const fecha = Math.min(c.dia_fechamento, diasNoMes(y, m));
+  const mesFecha = d >= fecha ? somarMeses(inicio, 1) : inicio;
+  const mesVence = c.dia_vencimento > c.dia_fechamento ? mesFecha : somarMeses(mesFecha, 1);
+  return somarMeses(mesVence, 0, c.dia_vencimento);
+}
+
+/** Uma compra entra no máximo ~2 meses depois (fecha no mês seguinte e vence no outro). */
+const ANTECEDENCIA_FATURA = 70;
+
+/**
+ * Movimentos concretos em [de, ate]. A compra num cartão cadastrado sai no vencimento da fatura,
+ * não no dia da compra: `data` vira o vencimento e `compra` guarda o dia em que ela foi feita.
+ */
 export function movimentos(dados: Dados, de: Dia, ate: Dia): Movimento[] {
+  const cartoes = new Map(dados.cartoes.map((c) => [c.id, c]));
+  const out: Movimento[] = [];
+  for (const m of movimentosNaData(dados, somarDias(de, -ANTECEDENCIA_FATURA), ate)) {
+    const c = m.tipo === 'cartao' && m.cartao_id ? cartoes.get(m.cartao_id) : undefined;
+    const mm = c ? { ...m, data: vencimentoDaCompra(m.data, c), compra: m.data } : m;
+    if (mm.data >= de && mm.data <= ate) out.push(mm);
+  }
+  return out.sort(porDataDescricao);
+}
+
+const porDataDescricao = (a: Movimento, b: Movimento) => (a.data === b.data ? a.descricao.localeCompare(b.descricao) : a.data < b.data ? -1 : 1);
+
+export interface FaturaAberta {
+  vencimento: Dia;
+  valor: number;
+}
+
+export interface CreditoCartao {
+  limite: number | null;
+  /** Compras feitas até o dia cuja fatura ainda não venceu. */
+  usado: number;
+  /** null quando o cartão não tem limite cadastrado. */
+  disponivel: number | null;
+  faturas: FaturaAberta[];
+}
+
+/** Quanto do limite de cada cartão está tomado no fim do dia `d` (a fatura libera o limite no vencimento). */
+export function creditoCartoes(dados: Dados, d: Dia): Map<string, CreditoCartao> {
+  const out = new Map<string, CreditoCartao>();
+  const faturas = new Map<string, Map<Dia, number>>();
+  for (const c of dados.cartoes) faturas.set(c.id, new Map());
+  const cartoes = new Map(dados.cartoes.map((c) => [c.id, c]));
+  for (const m of movimentosNaData(dados, somarDias(d, -ANTECEDENCIA_FATURA), d)) {
+    const c = m.tipo === 'cartao' && m.cartao_id ? cartoes.get(m.cartao_id) : undefined;
+    if (!c) continue;
+    const vence = vencimentoDaCompra(m.data, c);
+    if (vence <= d) continue;
+    const f = faturas.get(c.id)!;
+    f.set(vence, (f.get(vence) ?? 0) + cent(m.valor));
+  }
+  for (const c of dados.cartoes) {
+    const lista = [...faturas.get(c.id)!].sort(([a], [b]) => (a < b ? -1 : 1));
+    const usado = lista.reduce((s, [, v]) => s + v, 0);
+    const limite = c.limite ?? null;
+    out.set(c.id, {
+      limite,
+      usado: real(usado),
+      disponivel: limite == null ? null : real(cent(limite) - usado),
+      faturas: lista.map(([vencimento, v]) => ({ vencimento, valor: real(v) })),
+    });
+  }
+  return out;
+}
+
+/** Expande avulsos + recorrências em movimentos concretos pela data em que foram lançados, dentro de [de, ate]. */
+function movimentosNaData(dados: Dados, de: Dia, ate: Dia): Movimento[] {
   const out: Movimento[] = [];
   const substituidas = new Map<string, true>();
 
@@ -107,6 +182,7 @@ export function movimentos(dados: Dados, de: Dia, ate: Dia): Movimento[] {
         conta_id: r.conta_id ?? null,
         conta_destino_id: r.conta_destino_id ?? null,
         lancamento_id: null,
+        compra: null,
         recorrencia_id: r.id,
         ocorrencia: d,
         posicao: i + 1,
@@ -129,6 +205,7 @@ export function movimentos(dados: Dados, de: Dia, ate: Dia): Movimento[] {
       conta_id: l.conta_id ?? null,
       conta_destino_id: l.conta_destino_id ?? null,
       lancamento_id: l.id,
+      compra: null,
       recorrencia_id: l.recorrencia_id,
       ocorrencia: l.ocorrencia,
       posicao: pos?.posicao ?? null,
@@ -137,7 +214,7 @@ export function movimentos(dados: Dados, de: Dia, ate: Dia): Movimento[] {
     });
   }
 
-  return out.sort((a, b) => (a.data === b.data ? a.descricao.localeCompare(b.descricao) : a.data < b.data ? -1 : 1));
+  return out;
 }
 
 /** A movimentação entra no cálculo `conta` se nenhuma das tags dela estiver marcada para ficar de fora. */

@@ -78,6 +78,12 @@ export function diaDaSemana(d: Dia): string {
   return SEMANA[new Date(Date.UTC(y, m, dd)).getUTCDay()];
 }
 
+/** "05/12" */
+export function diaCurto(d: Dia): string {
+  const [, m, dd] = partes(d);
+  return `${pad(dd)}/${pad(m + 1)}`;
+}
+
 export function rotuloDia(d: Dia): string {
   const [, m, dd] = partes(d);
   return `${dd} de ${MESES[m]}`;

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { somarMeses } from './datas';
 import { lerValor } from './formato';
 import { paraDados } from './importar';
-import { horizonte, movimentos, previsaoDiaria, resumoDiario, totaisAno, totaisMes, totaisPorTag } from './motor';
+import { creditoCartoes, horizonte, movimentos, previsaoDiaria, resumoDiario, saldoEm, totaisAno, totaisMes, totaisPorTag } from './motor';
 import type { Dados } from './tipos';
 
 let n = 0;
@@ -90,7 +90,7 @@ describe('motor', () => {
       { id: 'vr', nome: 'VR', ordem: 1 },
       { id: 'nu', nome: 'Nubank', ordem: 0 },
     ];
-    d.cartoes = [{ id: 'c', nome: 'cartão', dia_fechamento: 1, dia_vencimento: 10, conta_id: 'vr' }];
+    d.cartoes = [{ id: 'c', nome: 'cartão', dia_fechamento: 1, dia_vencimento: 2, conta_id: 'vr', limite: null }];
     d.previsao = [{ id: id(), descricao: 'comida', valor: 300 }];
     const l = (data: string, tipo: 'entrada' | 'diario' | 'cartao' | 'transferencia', valor: number, conta_id: string | null, extra: object = {}) => ({
       id: id(), data, tipo, valor, descricao: '', cartao_id: null, conta_id, conta_destino_id: null, recorrencia_id: null, ocorrencia: null, pulado: false, tag_ids: [], ...extra,
@@ -99,7 +99,7 @@ describe('motor', () => {
       l('2026-01-01', 'entrada', 1000, null), // sem conta: principal (Nubank)
       l('2026-01-01', 'entrada', 500, 'vr'),
       l('2026-01-02', 'diario', 40, 'vr'),
-      l('2026-01-02', 'cartao', 100, null, { cartao_id: 'c' }), // cartão pago pelo VR
+      l('2025-12-20', 'cartao', 100, null, { cartao_id: 'c' }), // cartão pago pelo VR, sai no vencimento (02/01)
       l('2026-01-03', 'transferencia', 200, 'nu', { conta_destino_id: 'vr' }),
       l('2026-01-03', 'diario', 0, 'sumiu'), // conta apagada cai na principal
     ];
@@ -115,6 +115,38 @@ describe('motor', () => {
     const t = totaisMes(d, '2026-01-01', '2026-01-03');
     expect(t.entradas).toBe(1500);
     expect(t.custoDeVida).toBe(140);
+  });
+
+  it('compra no cartão sai no vencimento da fatura e toma o limite até lá', () => {
+    const d = base();
+    d.cartoes = [
+      { id: 'nu', nome: 'Nubank', dia_fechamento: 4, dia_vencimento: 11, conta_id: null, limite: 1000 },
+      { id: 'vira', nome: 'vira o mês', dia_fechamento: 25, dia_vencimento: 5, conta_id: null, limite: null },
+    ];
+    const c = (data: string, valor: number, cartao_id: string) => ({
+      id: id(), data, tipo: 'cartao' as const, valor, descricao: '', cartao_id, conta_id: null, conta_destino_id: null, recorrencia_id: null, ocorrencia: null, pulado: false, tag_ids: [],
+    });
+    d.lancamentos = [
+      { ...c('2026-12-01', 1000, 'nu'), tipo: 'entrada' as const, cartao_id: null },
+      c('2026-12-03', 50, 'nu'), // antes do fechamento: vence 11/12
+      c('2026-12-04', 100, 'nu'), // no dia do fechamento: já vai para 11/01
+      c('2026-12-24', 30, 'vira'), // fecha 25/12, vence 05/01
+      c('2026-12-25', 20, 'vira'), // fecha 25/01, vence 05/02
+    ];
+    const datas = (de: string, ate: string) => movimentos(d, de, ate).filter((m) => m.tipo === 'cartao').map((m) => [m.compra, m.data, m.valor]);
+    expect(datas('2026-12-01', '2027-02-28')).toEqual([
+      ['2026-12-03', '2026-12-11', 50],
+      ['2026-12-24', '2027-01-05', 30],
+      ['2026-12-04', '2027-01-11', 100],
+      ['2026-12-25', '2027-02-05', 20],
+    ]);
+    expect(datas('2027-01-01', '2027-01-31').length).toBe(2); // compras de dezembro aparecem em janeiro
+    expect(saldoEm(d, '2026-12-10', '2026-12-01')).toBe(1000);
+    expect(saldoEm(d, '2026-12-11', '2026-12-01')).toBe(950);
+    const k = creditoCartoes(d, '2026-12-05').get('nu')!;
+    expect(k).toEqual({ limite: 1000, usado: 150, disponivel: 850, faturas: [{ vencimento: '2026-12-11', valor: 50 }, { vencimento: '2027-01-11', valor: 100 }] });
+    expect(creditoCartoes(d, '2026-12-11').get('nu')!.disponivel).toBe(900); // a fatura de 11/12 venceu e liberou o limite
+    expect(creditoCartoes(d, '2026-12-11').get('vira')!.disponivel).toBeNull();
   });
 
   it('sem contas cadastradas, porConta fica vazio', () => {
@@ -147,8 +179,11 @@ describe.skipIf(!arq)('dados exportados', () => {
   });
 
   it('saldos batem com o app de origem', () => {
+    // O app de origem tira a compra no cartão no dia da compra. Sem cartões cadastrados o grana faz o mesmo,
+    // então a conferência roda sem eles; com cartão, a compra passa para o vencimento da fatura (teste acima).
+    const comoOrigem = { ...dados, cartoes: [] };
     for (const [d, esperado] of Object.entries(conf.saldos_esperados as Record<string, number>)) {
-      expect(resumoDiario(dados, d, d, hoje)[0].saldo, d).toBeCloseTo(esperado, 2);
+      expect(resumoDiario(comoOrigem, d, d, hoje)[0].saldo, d).toBeCloseTo(esperado, 2);
     }
   });
 
